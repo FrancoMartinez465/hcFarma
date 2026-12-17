@@ -1,0 +1,221 @@
+import { useRef, useState } from 'react';
+import {
+  ShoppingCart,
+  ShieldCheck,
+  User,
+  LogOut,
+  Store,
+  MapPin,
+  ChevronDown,
+  Settings,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
+import { SucursalSelector } from './SucursalSelector';
+
+export type RutaApp = 'home' | 'sucursales' | 'login' | 'cuenta' | 'admin';
+
+interface NavbarProps {
+  rutaActual: RutaApp;
+  onNavigate: (ruta: RutaApp) => void;
+}
+
+export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
+  const { user, perfil, isAdmin, signOut } = useAuth();
+  const { totalItems, openCart } = useCart();
+  const accountMenuRef = useRef<HTMLDetailsElement>(null);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  const closeAccountMenu = () => {
+    if (accountMenuRef.current) accountMenuRef.current.open = false;
+  };
+
+  const handleSignOut = async () => {
+    setSignOutError(null);
+    try {
+      await signOut();
+      closeAccountMenu();
+      onNavigate('home');
+    } catch {
+      setSignOutError('No se pudo cerrar la sesión. Intentá nuevamente.');
+    }
+  };
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
+      <div className="border-b border-[#dbe8f8] bg-[#eef5ff] px-4 py-2 text-center text-sm font-medium text-[#294b78]">
+        <span className="inline-flex items-center gap-2">
+          <MapPin className="h-4 w-4 text-[#0F52BA]" />
+          <span>Tres sucursales en Córdoba Capital</span>
+          <span className="hidden sm:inline text-[#91a5bd]">·</span>
+          <span className="hidden sm:inline">Solicitudes por WhatsApp · Máximo 2 unidades por producto</span>
+        </span>
+      </div>
+
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5 lg:px-6">
+        {/* Marca + navegación */}
+        <div className="flex min-w-0 items-center gap-8">
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            className="group flex shrink-0 items-center gap-3 text-left"
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0F52BA] text-lg font-black text-white shadow-sm transition group-hover:bg-[#0B3F8E]">
+              HC
+            </span>
+            <div>
+              <span className="block text-xl font-extrabold leading-tight tracking-tight text-[#14233b] transition group-hover:text-[#0F52BA]">
+                HC Farma
+              </span>
+              <span className="block text-sm font-medium text-slate-500">Farmacias en Córdoba</span>
+            </div>
+          </button>
+
+          <nav className="hidden items-center gap-2 md:flex">
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className={`rounded-lg px-4 py-2.5 text-base font-semibold transition ${
+                rutaActual === 'home'
+                  ? 'bg-[#eaf2ff] text-[#0F52BA]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-[#0F52BA]'
+              }`}
+            >
+              Catálogo
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('sucursales')}
+              className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-base font-semibold transition ${
+                rutaActual === 'sucursales'
+                  ? 'bg-[#eaf2ff] text-[#0F52BA]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-[#0F52BA]'
+              }`}
+            >
+              <Store className="h-4 w-4" />
+              Sucursales y horarios
+            </button>
+          </nav>
+        </div>
+
+        {/* Selector de sucursal + acciones */}
+        <div className="flex max-w-full items-center gap-1.5 sm:gap-3">
+          <div className="hidden sm:block">
+            <SucursalSelector />
+          </div>
+
+          {user ? (
+            <details ref={accountMenuRef} className="group relative">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-[#24344c] transition hover:border-[#c5d8f3] hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#eaf2ff] text-[#0F52BA]">
+                  <User className="h-4 w-4" />
+                </span>
+                <span className="max-w-[140px] truncate">
+                  {perfil?.nombre || user.email?.split('@')[0] || 'Mi cuenta'}
+                </span>
+                <ChevronDown className="h-4 w-4 text-slate-500 transition group-open:rotate-180" />
+              </summary>
+              <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                <div className="border-b border-slate-100 px-3 py-2.5">
+                  <p className="text-sm font-bold text-[#17243b]">
+                    {perfil?.nombre || 'Mi cuenta'}
+                  </p>
+                  <p className="truncate text-sm text-slate-500">{user.email}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeAccountMenu();
+                    onNavigate('cuenta');
+                  }}
+                  className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-base font-medium text-slate-700 transition hover:bg-[#f3f7fd] hover:text-[#0F52BA]"
+                >
+                  <Settings className="h-5 w-5" />
+                  Editar perfil
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeAccountMenu();
+                      onNavigate('admin');
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-base font-medium text-slate-700 transition hover:bg-[#f3f7fd] hover:text-[#0F52BA]"
+                  >
+                    <ShieldCheck className="h-5 w-5" />
+                    Administración
+                  </button>
+                )}
+                <div className="my-1 border-t border-slate-100" />
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-base font-medium text-red-700 transition hover:bg-red-50"
+                >
+                  <LogOut className="h-5 w-5" />
+                  Cerrar sesión
+                </button>
+                {signOutError && (
+                  <p role="alert" className="px-3 py-2 text-sm text-red-700">
+                    {signOutError}
+                  </p>
+                )}
+              </div>
+            </details>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate('login')}
+              aria-label="Ingresar"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-[#24344c] transition hover:border-[#0F52BA] hover:text-[#0F52BA] sm:px-3.5"
+            >
+              <User className="h-4 w-4 text-[#0F52BA]" />
+              <span className="hidden sm:inline">Ingresar</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={openCart}
+            aria-label={`Carrito${totalItems > 0 ? `, ${totalItems} productos` : ''}`}
+            className="relative flex items-center gap-2 rounded-xl bg-[#0F52BA] px-3 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0B3F8E] sm:px-4"
+          >
+            <ShoppingCart className="h-4 w-4" />
+            <span className="hidden sm:inline">Carrito</span>
+            {totalItems > 0 && (
+              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-extrabold text-[#0F52BA]">
+                {totalItems}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      <div className="mx-auto w-full max-w-7xl px-4 pb-3 sm:hidden">
+        <SucursalSelector mobile />
+      </div>
+
+      {/* Navegación móvil */}
+      <nav className="flex gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-2 md:hidden">
+        <button
+          type="button"
+          onClick={() => onNavigate('home')}
+          className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+            rutaActual === 'home' ? 'bg-[#eaf2ff] text-[#0F52BA]' : 'text-slate-600'
+          }`}
+        >
+          Catálogo
+        </button>
+        <button
+          type="button"
+          onClick={() => onNavigate('sucursales')}
+          className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+            rutaActual === 'sucursales' ? 'bg-[#eaf2ff] text-[#0F52BA]' : 'text-slate-600'
+          }`}
+        >
+          Sucursales y horarios
+        </button>
+      </nav>
+    </header>
+  );
+}
