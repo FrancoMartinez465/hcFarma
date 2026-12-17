@@ -1,24 +1,26 @@
 import { useState } from 'react';
-import { Minus, Plus, ShoppingBag, AlertCircle, FileCheck2 } from 'lucide-react';
+import { Minus, Plus, ShoppingBag, AlertCircle, FileCheck2, Eye } from 'lucide-react';
 import { MAX_POR_PRODUCTO, getPrecioEfectivo, useCart } from '../context/CartContext';
 import { formatearPesos } from '../lib/whatsapp';
 import type { ProductoPublico } from '../types/database';
+import { ProductDetailModal } from './ProductDetailModal';
 
 interface ProductCardProps {
   producto: ProductoPublico;
   disponibleEnSucursal: boolean;
   nombreSucursal: string;
-  esDemostracion?: boolean;
+  nombreCategoria: string;
 }
 
 export function ProductCard({
   producto,
   disponibleEnSucursal,
   nombreSucursal,
-  esDemostracion = false,
+  nombreCategoria,
 }: ProductCardProps) {
   const { items, addItem, updateQty } = useCart();
   const [aviso, setAviso] = useState<string | null>(null);
+  const [detalleAbierto, setDetalleAbierto] = useState(false);
 
   const enCarrito = items.find((i) => i.producto.id === producto.id);
   const cantidadActual = enCarrito?.cantidad ?? 0;
@@ -39,7 +41,8 @@ export function ProductCard({
   };
 
   return (
-    <article className="group flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#c5d8f3] hover:shadow-lg sm:p-5">
+    <>
+      <article className="group flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#c5d8f3] hover:shadow-lg sm:p-5">
       <div>
         {/* Imagen */}
         <div className="relative mb-4 flex h-40 w-full items-center justify-center overflow-hidden rounded-xl bg-[#f2f6fb] sm:h-48">
@@ -54,16 +57,10 @@ export function ProductCard({
             <ShoppingBag className="h-10 w-10 text-slate-300" />
           )}
 
-          {esDemostracion ? (
-            <span className="absolute left-3 top-3 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-extrabold text-white shadow-sm">
-              DEMO
+          {tieneOferta && (
+            <span className="absolute left-3 top-3 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+              OFERTA
             </span>
-          ) : (
-            tieneOferta && (
-              <span className="absolute left-3 top-3 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
-                OFERTA
-              </span>
-            )
           )}
 
           {producto.requiere_receta && (
@@ -88,6 +85,15 @@ export function ProductCard({
             {producto.descripcion}
           </p>
         )}
+        <button
+          type="button"
+          onClick={() => setDetalleAbierto(true)}
+          aria-label={`Ver detalle de ${producto.nombre}`}
+          className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#c5d8f3] bg-[#f7faff] px-3 py-2 text-sm font-bold text-[#0F52BA] transition hover:border-[#0F52BA] hover:bg-[#eaf2ff]"
+        >
+          <Eye className="h-4 w-4 shrink-0" />
+          Ver detalle
+        </button>
       </div>
 
       {/* Precio rebajado en rojo arriba + precio anterior tachado en gris */}
@@ -111,11 +117,7 @@ export function ProductCard({
         )}
 
         {/* Disponibilidad en sucursal y límite de 2 */}
-        {esDemostracion ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-center text-sm font-semibold text-amber-900">
-            Producto de prueba · No disponible para pedir
-          </div>
-        ) : !disponibleEnSucursal ? (
+        {!disponibleEnSucursal ? (
           <div className="rounded-lg bg-slate-100 px-3 py-2.5 text-center text-sm font-medium text-slate-600">
             Sin stock en {nombreSucursal}
           </div>
@@ -167,6 +169,16 @@ export function ProductCard({
           </p>
         )}
       </div>
-    </article>
+      </article>
+      {detalleAbierto && (
+        <ProductDetailModal
+          producto={producto}
+          nombreCategoria={nombreCategoria}
+          nombreSucursal={nombreSucursal}
+          disponibleEnSucursal={disponibleEnSucursal}
+          onClose={() => setDetalleAbierto(false)}
+        />
+      )}
+    </>
   );
 }

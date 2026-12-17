@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useSucursal } from '../context/SucursalContext';
 import { supabase } from '../lib/supabase';
+import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
 import type { Categoria, ProductoAdmin, Promocion } from '../types/database';
 
@@ -47,9 +48,11 @@ export function AdminPage() {
   const [precio, setPrecio] = useState('');
   const [precioOferta, setPrecioOferta] = useState('');
   const [imagenUrl, setImagenUrl] = useState('');
+  const [imagenesAdicionales, setImagenesAdicionales] = useState<string[]>([]);
   const [requiereReceta, setRequiereReceta] = useState(false);
   const [sucursalesSel, setSucursalesSel] = useState<string[]>([]);
   const [guardandoProd, setGuardandoProd] = useState(false);
+  const [subiendoImagenes, setSubiendoImagenes] = useState(false);
 
   // Estado formulario promoción
   const [promoTitulo, setPromoTitulo] = useState('');
@@ -118,6 +121,7 @@ export function AdminPage() {
     setPrecio('');
     setPrecioOferta('');
     setImagenUrl('');
+    setImagenesAdicionales([]);
     setRequiereReceta(false);
     setSucursalesSel(sucursales.map((s) => s.id));
   };
@@ -134,6 +138,7 @@ export function AdminPage() {
     setPrecio(String(prod.precio));
     setPrecioOferta(prod.precio_oferta !== null ? String(prod.precio_oferta) : '');
     setImagenUrl(prod.imagen_url ?? '');
+    setImagenesAdicionales(prod.imagenes_urls ?? []);
     setRequiereReceta(prod.requiere_receta);
 
     const { data: dispRows } = await supabase
@@ -157,7 +162,9 @@ export function AdminPage() {
       cacheControl: '3600',
       upsert: false,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(mensajeErrorEnEspanol(error, 'No se pudo subir la imagen.'));
+    }
 
     const { data } = supabase.storage.from(bucket).getPublicUrl(path);
     return data.publicUrl;
@@ -172,7 +179,39 @@ export function AdminPage() {
       setImagenUrl(url);
       setStatusMsg('Foto del producto subida.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error al subir foto.');
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la foto. Intentá nuevamente.'));
+    }
+  };
+
+  const handleSubirImagenesAdicionales = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const input = e.currentTarget;
+    const archivos = Array.from(input.files ?? []);
+    input.value = '';
+    if (archivos.length === 0) return;
+
+    if (imagenesAdicionales.length + archivos.length > 2) {
+      setErrorMsg('Podés agregar hasta 2 fotos adicionales (3 en total).');
+      return;
+    }
+
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setSubiendoImagenes(true);
+    try {
+      const urls: string[] = [];
+      for (const archivo of archivos) {
+        urls.push(await subirArchivoStorage(archivo, 'productos'));
+      }
+      setImagenesAdicionales((actuales) => [...actuales, ...urls]);
+      setStatusMsg(
+        urls.length === 1 ? 'Foto adicional subida.' : 'Fotos adicionales subidas.'
+      );
+    } catch (err) {
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudieron subir las fotos. Intentá nuevamente.'));
+    } finally {
+      setSubiendoImagenes(false);
     }
   };
 
@@ -204,6 +243,7 @@ export function AdminPage() {
         precio: precioNum,
         precio_oferta: ofertaNum,
         imagen_url: imagenUrl.trim() || null,
+        imagenes_urls: imagenesAdicionales,
         requiere_receta: requiereReceta,
         activo: true,
         updated_at: new Date().toISOString(),
@@ -216,14 +256,18 @@ export function AdminPage() {
           .from('productos')
           .update(payload)
           .eq('id', editId);
-        if (error) throw new Error(error.message);
+        if (error) {
+          throw new Error(mensajeErrorEnEspanol(error, 'No se pudo actualizar el producto.'));
+        }
       } else {
         const { data, error } = await supabase
           .from('productos')
           .insert(payload)
           .select('id')
           .single();
-        if (error) throw new Error(error.message);
+        if (error) {
+          throw new Error(mensajeErrorEnEspanol(error, 'No se pudo crear el producto.'));
+        }
         productoId = data.id;
       }
 
@@ -238,14 +282,16 @@ export function AdminPage() {
         const { error: errSp } = await supabase
           .from('sucursal_productos')
           .upsert(filasSucursal, { onConflict: 'sucursal_id,producto_id' });
-        if (errSp) throw new Error(errSp.message);
+        if (errSp) {
+          throw new Error(mensajeErrorEnEspanol(errSp, 'No se pudo guardar la disponibilidad.'));
+        }
       }
 
       setStatusMsg(editId ? 'Producto actualizado.' : 'Producto agregado.');
       limpiarFormProducto();
       await cargarTodo();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error al guardar producto.');
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo guardar el producto. Intentá nuevamente.'));
     } finally {
       setGuardandoProd(false);
     }
@@ -260,7 +306,7 @@ export function AdminPage() {
       setPromoImagenUrl(url);
       setStatusMsg('Imagen de promoción subida.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error al subir imagen.');
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la imagen. Intentá nuevamente.'));
     }
   };
 
@@ -283,7 +329,9 @@ export function AdminPage() {
         orden: promos.length + 1,
         activa: true,
       });
-      if (error) throw new Error(error.message);
+      if (error) {
+        throw new Error(mensajeErrorEnEspanol(error, 'No se pudo guardar la promoción.'));
+      }
 
       setPromoTitulo('');
       setPromoSubtitulo('');
@@ -292,7 +340,7 @@ export function AdminPage() {
       setStatusMsg('Promoción agregada al carrusel.');
       await cargarTodo();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error al crear promoción.');
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo crear la promoción. Intentá nuevamente.'));
     } finally {
       setGuardandoPromo(false);
     }
@@ -394,7 +442,7 @@ export function AdminPage() {
       }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Error al leer el archivo.'
+        mensajeErrorEnEspanol(err, 'No se pudo leer el archivo. Verificá que sea válido e intentá nuevamente.')
       );
     }
   };
@@ -410,7 +458,9 @@ export function AdminPage() {
         p_items: filasPreview,
         p_activar_en_todas_sucursales: true,
       });
-      if (error) throw new Error(error.message);
+      if (error) {
+        throw new Error(mensajeErrorEnEspanol(error, 'No se pudo importar el archivo.'));
+      }
 
       const res = Array.isArray(data) ? data[0] : data;
       setStatusMsg(
@@ -420,7 +470,7 @@ export function AdminPage() {
       await cargarTodo();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Error al importar productos.'
+        mensajeErrorEnEspanol(err, 'No se pudo importar el archivo. Revisá su contenido e intentá nuevamente.')
       );
     } finally {
       setImportando(false);
@@ -625,7 +675,7 @@ export function AdminPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Foto del producto
+                Foto principal del producto
               </label>
               <input
                 type="file"
@@ -641,6 +691,51 @@ export function AdminPage() {
                   placeholder="URL de imagen"
                   className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
                 />
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Fotos adicionales (hasta 2)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={subiendoImagenes || imagenesAdicionales.length >= 2}
+                onChange={handleSubirImagenesAdicionales}
+                className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:font-semibold file:text-slate-700 disabled:opacity-50"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                La foto principal más estas imágenes se muestran en el detalle del producto.
+              </p>
+              {imagenesAdicionales.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-3">
+                  {imagenesAdicionales.map((url, indice) => (
+                    <div
+                      key={url}
+                      className="relative h-20 w-20 overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+                    >
+                      <img
+                        src={url}
+                        alt={`Foto adicional ${indice + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setImagenesAdicionales((actuales) =>
+                            actuales.filter((imagen) => imagen !== url)
+                          )
+                        }
+                        aria-label={`Quitar foto adicional ${indice + 1}`}
+                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-red-600 shadow-sm hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -677,10 +772,12 @@ export function AdminPage() {
 
             <button
               type="submit"
-              disabled={guardandoProd}
+              disabled={guardandoProd || subiendoImagenes}
               className="w-full rounded-xl bg-[#0F52BA] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0C4296] disabled:opacity-50 cursor-pointer"
             >
-              {guardandoProd
+              {subiendoImagenes
+                ? 'Subiendo fotos...'
+                : guardandoProd
                 ? 'Guardando...'
                 : editId
                 ? 'Guardar cambios'

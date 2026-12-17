@@ -25,6 +25,24 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
   const { totalItems, openCart } = useCart();
   const accountMenuRef = useRef<HTMLDetailsElement>(null);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const parteLocalCorreo = user?.email?.split('@')[0]?.toLowerCase();
+  const nombresDisponibles = [
+    perfil?.nombre,
+    typeof user?.user_metadata?.nombre === 'string' ? user.user_metadata.nombre : null,
+  ].filter((nombre): nombre is string => {
+    if (!nombre) return false;
+    const nombreNormalizado = nombre.trim().toLowerCase();
+    return (
+      nombreNormalizado.length > 0 &&
+      nombreNormalizado !== 'cliente' &&
+      nombreNormalizado !== parteLocalCorreo
+    );
+  });
+  const nombreUsuario = nombresDisponibles[0]?.trim() || 'Mi cuenta';
+  const avatarUrl =
+    typeof user?.user_metadata?.avatar_url === 'string'
+      ? user.user_metadata.avatar_url
+      : null;
 
   const closeAccountMenu = () => {
     if (accountMenuRef.current) accountMenuRef.current.open = false;
@@ -106,21 +124,24 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
 
           {user ? (
             <details ref={accountMenuRef} className="group relative">
-              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-[#24344c] transition hover:border-[#c5d8f3] hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#eaf2ff] text-[#0F52BA]">
-                  <User className="h-4 w-4" />
+              <summary aria-label={`Cuenta de ${nombreUsuario}`} title={nombreUsuario} className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#24344c] transition hover:border-[#c5d8f3] hover:bg-slate-50 sm:h-11 sm:w-[150px] sm:justify-center sm:gap-1 sm:px-2 [&::-webkit-details-marker]:hidden">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#eaf2ff] text-[#0F52BA]">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <User className="h-4 w-4" />
+                  )}
                 </span>
-                <span className="max-w-[140px] truncate">
-                  {perfil?.nombre || user.email?.split('@')[0] || 'Mi cuenta'}
+                <span className="hidden max-w-[76px] break-words text-[11px] leading-3 sm:line-clamp-2 sm:text-xs">
+                  {nombreUsuario}
                 </span>
-                <ChevronDown className="h-4 w-4 text-slate-500 transition group-open:rotate-180" />
+                <ChevronDown className="hidden h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180 sm:block" />
               </summary>
               <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
                 <div className="border-b border-slate-100 px-3 py-2.5">
                   <p className="text-sm font-bold text-[#17243b]">
-                    {perfil?.nombre || 'Mi cuenta'}
+                    {nombreUsuario}
                   </p>
-                  <p className="truncate text-sm text-slate-500">{user.email}</p>
                 </div>
                 <button
                   type="button"
@@ -167,9 +188,11 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
               type="button"
               onClick={() => onNavigate('login')}
               aria-label="Ingresar"
-              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-[#24344c] transition hover:border-[#0F52BA] hover:text-[#0F52BA] sm:px-3.5"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#24344c] transition hover:border-[#0F52BA] hover:text-[#0F52BA] sm:h-11 sm:w-[150px] sm:gap-1 sm:px-2"
             >
-              <User className="h-4 w-4 text-[#0F52BA]" />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#eaf2ff] text-[#0F52BA]">
+                <User className="h-4 w-4" />
+              </span>
               <span className="hidden sm:inline">Ingresar</span>
             </button>
           )}

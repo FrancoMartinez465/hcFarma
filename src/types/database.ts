@@ -34,6 +34,7 @@ export interface ProductoPublico {
   precio: number;
   precio_oferta: number | null;
   imagen_url: string | null;
+  imagenes_urls?: string[] | null;
   requiere_receta: boolean;
   activo: boolean;
   updated_at: string;

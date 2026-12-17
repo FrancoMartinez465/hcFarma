@@ -12,6 +12,7 @@ import { MAX_POR_PRODUCTO, getPrecioEfectivo, useCart } from '../context/CartCon
 import { useSucursal } from '../context/SucursalContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { construirUrlWhatsApp, formatearPesos } from '../lib/whatsapp';
 
 interface CartDrawerProps {
@@ -110,7 +111,9 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
       });
 
       if (error) {
-        throw new Error(error.message);
+        throw new Error(
+          mensajeErrorEnEspanol(error, 'No se pudo enviar la solicitud. Intentá nuevamente.')
+        );
       }
 
       const resultado = Array.isArray(data) ? data[0] : data;
@@ -135,7 +138,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
       window.open(urlWhatsApp, '_blank', 'noopener,noreferrer');
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Ocurrió un error al enviar la solicitud.'
+        mensajeErrorEnEspanol(err, 'Ocurrió un error al enviar la solicitud. Intentá nuevamente.')
       );
     } finally {
       setEnviando(false);

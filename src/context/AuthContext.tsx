@@ -8,6 +8,7 @@ import {
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import type { PerfilCliente } from '../types/database';
 
 interface AuthContextValue {
@@ -86,7 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw new Error(mensajeErrorEnEspanol(error, 'No se pudo cerrar la sesión. Intentá nuevamente.'));
+    }
   }, []);
 
   return (

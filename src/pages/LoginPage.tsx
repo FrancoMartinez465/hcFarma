@@ -1,6 +1,17 @@
 import { useState } from 'react';
-import { LogIn, UserPlus, Shield, MapPin, MessageCircle, PackageCheck } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  LogIn,
+  UserPlus,
+  Shield,
+  MapPin,
+  MessageCircle,
+  PackageCheck,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { PasswordRecoveryForm } from '../components/PasswordRecoveryForm';
+import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 
 interface LoginPageProps {
   onSuccess: () => void;
@@ -9,9 +20,13 @@ interface LoginPageProps {
 export function LoginPage({ onSuccess }: LoginPageProps) {
   const [modoRegistro, setModoRegistro] = useState(false);
   const [nombre, setNombre] = useState('');
-  const [telefono, setTelefono] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmarPassword, setConfirmarPassword] = useState('');
+  const [codigoVerificacion, setCodigoVerificacion] = useState('');
+  const [pasoVerificacion, setPasoVerificacion] = useState(false);
+  const [modoRecuperacion, setModoRecuperacion] = useState(false);
+  const [mostrarPassword, setMostrarPassword] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -20,6 +35,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     e.preventDefault();
     setErrorMsg(null);
     setMensaje(null);
+
+    if (modoRegistro && password !== confirmarPassword) {
+      setErrorMsg('Las contraseñas no coinciden.');
+      return;
+    }
+
     setCargando(true);
 
     try {
@@ -31,29 +52,42 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             data: { nombre: nombre.trim() || 'Cliente' },
           },
         });
-        if (error) throw new Error(error.message);
+        if (error) {
+          throw new Error(
+            mensajeErrorEnEspanol(error, 'No se pudo crear la cuenta. Revisá los datos e intentá nuevamente.')
+          );
+        }
 
         if (data.user) {
           await supabase.from('perfiles').upsert(
             {
               user_id: data.user.id,
               nombre: nombre.trim() || email.split('@')[0],
-              telefono: telefono.trim() || null,
             },
             { onConflict: 'user_id' }
           );
         }
 
-        setMensaje(
-          'Cuenta creada. Si tu proyecto tiene confirmación por correo activada, revisá tu email; si no, ya podés ingresar.'
-        );
-        setModoRegistro(false);
+        if (data.session) {
+          setMensaje(
+            'Supabase creó tu cuenta sin pedir un código. Activá la confirmación por correo en Supabase para requerir el código de 6 dígitos.'
+          );
+          return;
+        }
+
+        setCodigoVerificacion('');
+        setPasoVerificacion(true);
+        setMensaje(`Enviamos un código de 6 dígitos a ${email.trim()}.`);
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
-        if (error) throw new Error(error.message);
+        if (error) {
+          throw new Error(
+            mensajeErrorEnEspanol(error, 'No se pudo iniciar sesión. Revisá el correo y la contraseña.')
+          );
+        }
 
         if (data.user) {
           await supabase
@@ -70,34 +104,90 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         onSuccess();
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error de autenticación.');
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo completar la autenticación. Intentá nuevamente.'));
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  const handleVerificarCodigo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setMensaje(null);
+    setCargando(true);
+
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: codigoVerificacion,
+        type: 'signup',
+      });
+      if (error) {
+        throw new Error(
+          mensajeErrorEnEspanol(error, 'El código no pudo verificarse. Revisalo o solicitá uno nuevo.')
+        );
+      }
+      onSuccess();
+    } catch (err) {
+      setErrorMsg(
+        mensajeErrorEnEspanol(err, 'El código no pudo verificarse. Revisalo o solicitá uno nuevo.')
+      );
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  const handleReenviarCodigo = async () => {
+    setErrorMsg(null);
+    setMensaje(null);
+    setCargando(true);
+
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+      });
+      if (error) {
+        throw new Error(
+          mensajeErrorEnEspanol(error, 'No se pudo reenviar el código. Intentá nuevamente en unos minutos.')
+        );
+      }
+      setMensaje(`Te enviamos otro código a ${email.trim()}.`);
+    } catch (err) {
+      setErrorMsg(
+        mensajeErrorEnEspanol(err, 'No se pudo reenviar el código. Intentá nuevamente en unos minutos.')
+      );
     } finally {
       setCargando(false);
     }
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-      <div className="grid overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-xl shadow-slate-900/5 lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative overflow-hidden bg-[#14233b] px-7 py-9 text-white sm:px-10 sm:py-12 lg:px-12">
+    <main className="relative isolate mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="pointer-events-none absolute inset-x-10 top-16 -z-10 mx-auto h-72 max-w-5xl rounded-full bg-[#dbeafe]/70 blur-3xl" />
+      <div className="grid overflow-hidden rounded-[2rem] border border-slate-200/80 bg-white shadow-2xl shadow-[#14233b]/10 lg:grid-cols-[1.05fr_0.95fr]">
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#14233b] via-[#183b6b] to-[#0F52BA] px-7 py-9 text-white sm:px-10 sm:py-12 lg:px-12">
           <div className="relative z-10">
-            <div className="mb-10 flex items-center gap-3">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0F52BA] text-lg font-black">
-                HC
-              </span>
-              <div>
-                <p className="text-xl font-extrabold tracking-tight">HC Farma</p>
-                <p className="text-sm text-slate-300">Farmacias en Córdoba</p>
-              </div>
+            <div className="mb-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-sm font-semibold text-blue-50 shadow-sm backdrop-blur">
+              <Shield className="h-4 w-4 text-[#b8d2fa]" />
+              Portal de clientes
             </div>
             <p className="mb-3 text-sm font-bold uppercase tracking-[0.16em] text-[#b8d2fa]">
-              Atención simple y cercana
+              Farmacias en Córdoba Capital
             </p>
             <h2 className="max-w-lg text-3xl font-extrabold leading-tight sm:text-4xl">
-              Tus productos y solicitudes, en un solo lugar.
+              {modoRecuperacion
+                ? 'Recuperá el acceso a tu cuenta.'
+                : modoRegistro
+                ? 'Tu farmacia de confianza, más cerca.'
+                : 'Tus productos y solicitudes, en un solo lugar.'}
             </h2>
             <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-300 sm:text-lg">
-              Ingresá para guardar tus datos de contacto y consultar el historial de tus solicitudes.
+              {modoRecuperacion
+                ? 'Verificá tu correo y elegí una contraseña nueva de forma segura.'
+                : modoRegistro
+                ? 'Creá tu cuenta para guardar tus datos y hacer tus consultas de forma más simple.'
+                : 'Ingresá para guardar tus datos de contacto y consultar el historial de tus solicitudes.'}
             </p>
 
             <div className="mt-9 space-y-4">
@@ -125,28 +215,115 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           <div className="absolute -bottom-10 -right-8 h-44 w-44 rounded-full border border-white/[0.08]" />
         </section>
 
-        <section className="px-6 py-9 sm:px-10 sm:py-12 lg:px-12">
+        <section className="bg-white px-6 py-8 sm:px-10 sm:py-11 lg:px-12">
           <div className="mx-auto max-w-md">
-            <div className="mb-8">
-              <span className="inline-flex items-center gap-2 rounded-full bg-[#eaf2ff] px-3 py-1.5 text-sm font-semibold text-[#0F52BA]">
+            <div className="mb-6">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#eaf2ff] px-3 py-1.5 text-sm font-bold text-[#0F52BA]">
                 <Shield className="h-4 w-4" />
-                Acceso seguro
+                Acceso seguro a tu cuenta
               </span>
-              <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl">
-                {modoRegistro ? 'Crear cuenta' : 'Bienvenido/a'}
+              <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl">
+                {modoRecuperacion
+                  ? 'Recuperá tu contraseña'
+                  : pasoVerificacion
+                  ? 'Verificá tu correo'
+                  : modoRegistro
+                    ? 'Creá tu cuenta'
+                    : 'Hola de nuevo'}
               </h1>
               <p className="mt-2 text-base leading-relaxed text-slate-600">
-                {modoRegistro
-                  ? 'Completá tus datos para crear tu cuenta de cliente.'
-                  : 'Ingresá a tu cuenta para continuar.'}
+                {modoRecuperacion
+                  ? 'Te guiaremos para validar tu correo y crear una nueva contraseña.'
+                  : pasoVerificacion
+                  ? `Ingresá el código de 6 dígitos que enviamos a ${email.trim()}.`
+                  : modoRegistro
+                    ? 'Completá tus datos y empezá a disfrutar una experiencia más simple.'
+                    : 'Ingresá tus datos para continuar.'}
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
-              {modoRegistro && (
+            {!pasoVerificacion && !modoRecuperacion && (
+              <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1.5" role="group" aria-label="Tipo de acceso">
+                <button
+                  type="button"
+                  aria-pressed={!modoRegistro}
+                  onClick={() => {
+                    setModoRegistro(false);
+                    setErrorMsg(null);
+                    setMensaje(null);
+                  }}
+                  className={`rounded-lg px-3 py-2.5 text-sm font-bold transition ${
+                    !modoRegistro
+                      ? 'bg-white text-[#0F52BA] shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Iniciar sesión
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={modoRegistro}
+                  onClick={() => {
+                    setModoRegistro(true);
+                    setErrorMsg(null);
+                    setMensaje(null);
+                  }}
+                  className={`rounded-lg px-3 py-2.5 text-sm font-bold transition ${
+                    modoRegistro
+                      ? 'bg-white text-[#0F52BA] shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Crear cuenta
+                </button>
+              </div>
+            )}
+
+            {modoRecuperacion ? (
+              <PasswordRecoveryForm
+                emailInicial={email}
+                onCancel={() => {
+                  setModoRecuperacion(false);
+                  setErrorMsg(null);
+                  setMensaje(null);
+                }}
+                onSuccess={onSuccess}
+              />
+            ) : (
+              <>
+                <form
+                  onSubmit={pasoVerificacion ? handleVerificarCodigo : handleSubmit}
+                  className="space-y-4"
+                >
+              {pasoVerificacion ? (
+                <div>
+                  <label htmlFor="verification-code" className="mb-1.5 block text-sm font-bold text-slate-700">
+                    Código de verificación
+                  </label>
+                  <input
+                    id="verification-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    required
+                    minLength={6}
+                    maxLength={6}
+                    pattern="[0-9]{6}"
+                    value={codigoVerificacion}
+                    onChange={(e) => setCodigoVerificacion(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    aria-describedby="verification-code-help"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-center text-2xl font-extrabold tracking-[0.55em] text-[#17243b] placeholder:text-slate-300 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                  />
+                  <p id="verification-code-help" className="mt-2 text-sm text-slate-500">
+                    El código tiene 6 números y puede tardar unos minutos en llegar.
+                  </p>
+                </div>
+              ) : modoRegistro && (
                 <>
                   <div>
-                    <label htmlFor="login-name" className="mb-1.5 block text-base font-semibold text-slate-700">
+                    <label htmlFor="login-name" className="mb-1.5 block text-sm font-bold text-slate-700">
                       Nombre y apellido
                     </label>
                     <input
@@ -157,68 +334,97 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       value={nombre}
                       onChange={(e) => setNombre(e.target.value)}
                       placeholder="Tu nombre completo"
-                      className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                    />
+                  </div>
+
+                </>
+              )}
+
+              {!pasoVerificacion && (
+                <>
+                  <div>
+                    <label htmlFor="login-email" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      Correo electrónico
+                    </label>
+                    <input
+                      id="login-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="correo@ejemplo.com"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
                     />
                   </div>
 
                   <div>
-                    <label htmlFor="login-phone" className="mb-1.5 block text-base font-semibold text-slate-700">
-                      Teléfono <span className="font-normal text-slate-500">(opcional)</span>
+                    <label htmlFor="login-password" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      Contraseña
                     </label>
-                    <input
-                      id="login-phone"
-                      type="tel"
-                      autoComplete="tel"
-                      value={telefono}
-                      onChange={(e) => setTelefono(e.target.value)}
-                      placeholder="351 555 1234"
-                      className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:outline-none"
-                    />
+                    <div className="relative">
+                      <input
+                        id="login-password"
+                        type={mostrarPassword ? 'text' : 'password'}
+                        autoComplete={modoRegistro ? 'new-password' : 'current-password'}
+                        required
+                        minLength={6}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={modoRegistro ? 'Al menos 6 caracteres' : 'Tu contraseña'}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-12 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setMostrarPassword((visible) => !visible)}
+                        aria-label={mostrarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                        className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-slate-500 transition hover:text-[#0F52BA]"
+                      >
+                        {mostrarPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                      </button>
+                    </div>
                   </div>
+
+                  {modoRegistro && (
+                    <div>
+                      <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-bold text-slate-700">
+                        Confirmar contraseña
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="confirm-password"
+                          type={mostrarPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          required
+                          minLength={6}
+                          value={confirmarPassword}
+                          onChange={(e) => setConfirmarPassword(e.target.value)}
+                          placeholder="Repetí tu contraseña"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-12 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setMostrarPassword((visible) => !visible)}
+                          aria-label={mostrarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                          className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-slate-500 transition hover:text-[#0F52BA]"
+                        >
+                          {mostrarPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
 
-              <div>
-                <label htmlFor="login-email" className="mb-1.5 block text-base font-semibold text-slate-700">
-                  Correo electrónico
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="correo@ejemplo.com"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="login-password" className="mb-1.5 block text-base font-semibold text-slate-700">
-                  Contraseña
-                </label>
-                <input
-                  id="login-password"
-                  type="password"
-                  autoComplete={modoRegistro ? 'new-password' : 'current-password'}
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-
               {errorMsg && (
-                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
                   {errorMsg}
                 </p>
               )}
 
               {mensaje && (
-                <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-base font-medium text-emerald-800">
+                <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
                   {mensaje}
                 </p>
               )}
@@ -226,9 +432,14 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               <button
                 type="submit"
                 disabled={cargando}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#0C4296] disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 text-base font-bold text-white shadow-lg shadow-[#0F52BA]/20 transition hover:-translate-y-0.5 hover:bg-[#0C4296] hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
               >
-                {modoRegistro ? (
+                {pasoVerificacion ? (
+                  <>
+                    <Shield className="h-5 w-5" />
+                    {cargando ? 'Verificando código...' : 'Verificar cuenta'}
+                  </>
+                ) : modoRegistro ? (
                   <>
                     <UserPlus className="h-5 w-5" />
                     {cargando ? 'Creando cuenta...' : 'Crear cuenta'}
@@ -240,31 +451,58 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   </>
                 )}
               </button>
-            </form>
+                </form>
 
-            <div className="mt-6 border-t border-slate-100 pt-5 text-center">
-              <p className="text-base text-slate-600">
-                {modoRegistro ? '¿Ya tenés cuenta?' : '¿Todavía no tenés cuenta?'}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setModoRegistro((prev) => !prev);
-                  setErrorMsg(null);
-                  setMensaje(null);
-                }}
-                className="mt-1 text-base font-bold text-[#0F52BA] transition hover:text-[#0B3F8E] hover:underline"
-              >
-                {modoRegistro ? 'Iniciar sesión' : 'Crear una cuenta'}
-              </button>
-            </div>
-
-            <div className="mt-6 flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-600">
-              <Shield className="mt-0.5 h-5 w-5 shrink-0 text-[#68891e]" />
-              <span>
-                Personal de farmacia: ingresá con tu usuario habilitado para acceder a las herramientas de gestión.
-              </span>
-            </div>
+                {pasoVerificacion ? (
+                  <div className="mt-5 flex flex-col items-center gap-3 text-center text-sm">
+                    <p className="text-slate-600">¿No te llegó el código?</p>
+                    <button
+                      type="button"
+                      onClick={handleReenviarCodigo}
+                      disabled={cargando}
+                      className="font-bold text-[#0F52BA] transition hover:text-[#0B3F8E] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Reenviar código
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPasoVerificacion(false);
+                        setCodigoVerificacion('');
+                        setErrorMsg(null);
+                        setMensaje(null);
+                      }}
+                      disabled={cargando}
+                      className="text-slate-500 transition hover:text-slate-800 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Volver al registro
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <div className="mt-5 flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-relaxed text-slate-600">
+                      <Shield className="mt-0.5 h-5 w-5 shrink-0 text-[#68891e]" />
+                      <span>
+                        Tus datos se usan para gestionar tu cuenta y facilitar tus consultas en nuestras sucursales.
+                      </span>
+                    </div>
+                    {!modoRegistro && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModoRecuperacion(true);
+                          setErrorMsg(null);
+                          setMensaje(null);
+                        }}
+                        className="mt-4 text-sm font-bold text-[#0F52BA] transition hover:text-[#0B3F8E] hover:underline"
+                      >
+                        Olvidé mi contraseña
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </section>
       </div>

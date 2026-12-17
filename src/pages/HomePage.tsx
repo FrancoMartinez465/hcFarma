@@ -19,92 +19,6 @@ const SECCIONES_CATALOGO = [
 type SeccionCatalogo = (typeof SECCIONES_CATALOGO)[number]['value'];
 type FiltroSeccion = Exclude<SeccionCatalogo, 'todas'>;
 
-const DEMO_SECCION_POR_PRODUCTO_ID: Record<string, FiltroSeccion> = {
-  'demo-solar': 'dermocosmetica',
-  'demo-serum': 'dermocosmetica',
-  'demo-crema': 'dermocosmetica',
-  'demo-aros': 'bijouterie',
-  'demo-perfume': 'perfumeria',
-};
-
-function crearImagenDemo(nombre: string, color: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640"><rect width="640" height="640" fill="#f3f7fd"/><rect x="150" y="95" width="340" height="450" rx="38" fill="${color}"/><rect x="175" y="125" width="290" height="70" rx="18" fill="#ffffff"/><text x="320" y="170" text-anchor="middle" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="#0f52ba">HC FARMA</text><circle cx="320" cy="320" r="95" fill="#ffffff" fill-opacity=".92"/><path d="M285 320h70m-35-35v70" stroke="${color}" stroke-width="16" stroke-linecap="round"/><text x="320" y="475" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#17243b">${nombre}</text></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
-
-const PRODUCTOS_DEMO: ProductoPublico[] = [
-  {
-    id: 'demo-solar',
-    codigo: 'DEMO-001',
-    nombre: 'Protector solar FPS 50 · DEMO',
-    marca: 'HC Farma DEMO',
-    descripcion: 'Producto ficticio para probar el carrusel.',
-    categoria_id: null,
-    precio: 28500,
-    precio_oferta: 22900,
-    imagen_url: crearImagenDemo('PROTECTOR SOLAR', '#7a9e1d'),
-    requiere_receta: false,
-    activo: true,
-    updated_at: '2026-01-01T00:00:00.000Z',
-  },
-  {
-    id: 'demo-serum',
-    codigo: 'DEMO-002',
-    nombre: 'Serum facial vitamina C · DEMO',
-    marca: 'HC Farma DEMO',
-    descripcion: 'Producto ficticio para probar las ofertas.',
-    categoria_id: null,
-    precio: 32000,
-    precio_oferta: 25900,
-    imagen_url: crearImagenDemo('SERUM FACIAL', '#e5a56a'),
-    requiere_receta: false,
-    activo: true,
-    updated_at: '2026-01-01T00:00:00.000Z',
-  },
-  {
-    id: 'demo-crema',
-    codigo: 'DEMO-003',
-    nombre: 'Crema hidratante facial · DEMO',
-    marca: 'HC Farma DEMO',
-    descripcion: 'Artículo ficticio con precio de ejemplo.',
-    categoria_id: null,
-    precio: 21000,
-    precio_oferta: 17900,
-    imagen_url: crearImagenDemo('CREMA FACIAL', '#82b9b0'),
-    requiere_receta: false,
-    activo: true,
-    updated_at: '2026-01-01T00:00:00.000Z',
-  },
-  {
-    id: 'demo-aros',
-    codigo: 'DEMO-004',
-    nombre: 'Aros acero quirúrgico · DEMO',
-    marca: 'HC Farma DEMO',
-    descripcion: 'Ejemplo ficticio de la sección Bijouterie.',
-    categoria_id: null,
-    precio: 8500,
-    precio_oferta: 6500,
-    imagen_url: crearImagenDemo('BIJOUTERIE', '#b58abf'),
-    requiere_receta: false,
-    activo: true,
-    updated_at: '2026-01-01T00:00:00.000Z',
-  },
-  {
-    id: 'demo-perfume',
-    codigo: 'DEMO-005',
-    nombre: 'Fragancia floral 50 ml · DEMO',
-    marca: 'HC Farma DEMO',
-    descripcion: 'Producto ficticio para probar Perfumería.',
-    categoria_id: null,
-    precio: 24000,
-    precio_oferta: null,
-    imagen_url: crearImagenDemo('PERFUMERÍA', '#d77f91'),
-    requiere_receta: false,
-    activo: true,
-    updated_at: '2026-01-01T00:00:00.000Z',
-  },
-];
-
 function normalizarCategoria(valor: string): string {
   return valor
     .normalize('NFD')
@@ -136,11 +50,6 @@ export function HomePage() {
   const [menuSeccionesAbierto, setMenuSeccionesAbierto] = useState(false);
   const menuSeccionesRef = useRef<HTMLDetailsElement>(null);
 
-  const productosCatalogo = useMemo(
-    () => (import.meta.env.DEV ? [...productos, ...PRODUCTOS_DEMO] : productos),
-    [productos]
-  );
-
   const seleccionarSeccion = (seccion: SeccionCatalogo) => {
     setCategoriaSeleccionada(seccion);
     if (menuSeccionesRef.current) menuSeccionesRef.current.open = false;
@@ -151,7 +60,7 @@ export function HomePage() {
     let mounted = true;
 
     async function cargarBase() {
-      const [{ data: cats }, { data: prods }] = await Promise.all([
+      const [{ data: cats }, { data: prods }, { data: fotos }] = await Promise.all([
         supabase
           .from('categorias')
           .select('*')
@@ -161,11 +70,24 @@ export function HomePage() {
           .from('productos_publicos')
           .select('*')
           .order('nombre', { ascending: true }),
+        supabase
+          .from('productos_imagenes_publicas')
+          .select('id, imagenes_urls'),
       ]);
 
       if (!mounted) return;
       if (cats) setCategorias(cats as Categoria[]);
-      if (prods) setProductos(prods as ProductoPublico[]);
+      if (prods) {
+        const imagenesPorProducto = new Map(
+          (fotos ?? []).map((fila) => [fila.id, fila.imagenes_urls ?? []])
+        );
+        setProductos(
+          (prods as ProductoPublico[]).map((producto) => ({
+            ...producto,
+            imagenes_urls: imagenesPorProducto.get(producto.id) ?? [],
+          }))
+        );
+      }
       setLoadingCatalogo(false);
     }
 
@@ -198,8 +120,8 @@ export function HomePage() {
   }, [sucursalActiva]);
 
   const productosOferta = useMemo(
-    () => productosCatalogo.filter(esProductoEnOferta),
-    [productosCatalogo]
+    () => productos.filter(esProductoEnOferta),
+    [productos]
   );
 
   const categoriasPorSeccion = useMemo(() => {
@@ -225,15 +147,18 @@ export function HomePage() {
     return coincidencias;
   }, [categorias]);
 
+  const nombreCategoriaPorId = useMemo(
+    () => new Map(categorias.map((categoria) => [categoria.id, categoria.nombre])),
+    [categorias]
+  );
+
   const productosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
 
-    return productosCatalogo.filter((p) => {
+    return productos.filter((p) => {
       if (
         categoriaSeleccionada !== 'todas' &&
-        (p.id.startsWith('demo-')
-          ? DEMO_SECCION_POR_PRODUCTO_ID[p.id] !== categoriaSeleccionada
-          : !categoriasPorSeccion[categoriaSeleccionada].has(p.categoria_id ?? ''))
+        !categoriasPorSeccion[categoriaSeleccionada].has(p.categoria_id ?? '')
       ) {
         return false;
       }
@@ -249,7 +174,7 @@ export function HomePage() {
 
       return true;
     });
-  }, [productosCatalogo, busqueda, categoriaSeleccionada, soloOfertas, categoriasPorSeccion]);
+  }, [productos, busqueda, categoriaSeleccionada, soloOfertas, categoriasPorSeccion]);
 
   // Ordenar primero los disponibles en la sucursal activa
   const productosOrdenados = useMemo(() => {
@@ -399,8 +324,10 @@ export function HomePage() {
                   key={prod.id}
                   producto={prod}
                   disponibleEnSucursal={Boolean(disponiblesMap[prod.id])}
-                  esDemostracion={prod.id.startsWith('demo-')}
                   nombreSucursal={sucursalActiva?.nombre ?? 'la sucursal'}
+                  nombreCategoria={
+                    nombreCategoriaPorId.get(prod.categoria_id ?? '') ?? 'Sin categoría'
+                  }
                 />
               ))}
             </section>
