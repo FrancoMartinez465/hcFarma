@@ -48,10 +48,6 @@ export interface ProductoAdmin extends ProductoPublico {
 export interface SucursalProductoDetalle {
   sucursal_id: string;
   sucursal_nombre: string;
-  direccion: string;
-  horarios: string | null;
-  stock: number | null;
-  disponible: boolean;
 }
 
 export interface ProductoDetalleRpc {
