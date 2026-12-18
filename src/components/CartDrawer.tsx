@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import {
   X,
   Trash2,
@@ -17,6 +18,52 @@ import { construirUrlWhatsApp, formatearPesos } from '../lib/whatsapp';
 
 interface CartDrawerProps {
   onIrALogin: () => void;
+}
+
+function capitalizarPalabras(texto: string): string {
+  return texto
+    .split(' ')
+    .map((parte) => {
+      const limpia = parte.trim();
+      if (!limpia) return '';
+      return limpia[0].toUpperCase() + limpia.slice(1).toLowerCase();
+    })
+    .filter(Boolean)
+    .join(' ');
+}
+
+function nombreSugeridoDesdeUsuario(user: User | null): string {
+  if (!user) return '';
+
+  const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
+
+  const fullName =
+    (typeof metadata.full_name === 'string' && metadata.full_name) ||
+    (typeof metadata.name === 'string' && metadata.name) ||
+    '';
+
+  if (fullName.trim()) {
+    return capitalizarPalabras(fullName.trim());
+  }
+
+  const firstName =
+    (typeof metadata.first_name === 'string' && metadata.first_name) ||
+    (typeof metadata.nombre === 'string' && metadata.nombre) ||
+    '';
+  const lastName =
+    (typeof metadata.last_name === 'string' && metadata.last_name) ||
+    (typeof metadata.family_name === 'string' && metadata.family_name) ||
+    (typeof metadata.apellido === 'string' && metadata.apellido) ||
+    '';
+
+  const combinado = `${String(firstName).trim()} ${String(lastName).trim()}`.trim();
+  if (combinado) {
+    return capitalizarPalabras(combinado);
+  }
+
+  const alias = (user.email ?? '').split('@')[0] ?? '';
+  const normalizado = alias.replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return capitalizarPalabras(normalizado);
 }
 
 export function CartDrawer({ onIrALogin }: CartDrawerProps) {
@@ -41,14 +88,23 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (perfil) {
-      setNombre((prev) => prev || perfil.nombre || '');
-      setTelefono((prev) => prev || perfil.telefono || '');
-      setDireccionEnvio((prev) => prev || perfil.direccion_habitual || '');
-    } else if (user?.email) {
-      setNombre((prev) => prev || user.email!.split('@')[0]);
+    if (!user) {
+      setNombre('');
+      setTelefono('');
+      setDireccionEnvio('');
+      setNotas('');
+      setTipoEntrega('retiro');
+      return;
     }
-  }, [perfil, user]);
+
+    const nombrePerfil = perfil?.nombre?.trim() || '';
+    const telefonoPerfil = perfil?.telefono?.trim() || '';
+    const direccionPerfil = perfil?.direccion_habitual?.trim() || '';
+
+    setNombre(nombrePerfil || nombreSugeridoDesdeUsuario(user));
+    setTelefono(telefonoPerfil);
+    setDireccionEnvio(direccionPerfil);
+  }, [perfil?.direccion_habitual, perfil?.nombre, perfil?.telefono, user]);
 
   if (!isOpen) return null;
 
@@ -271,9 +327,12 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                   required
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Tu nombre"
+                  placeholder="Ej: Franco Martinez"
                   className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-base focus:border-[#0F52BA] focus:outline-none"
                 />
+                <p className="mt-1 text-xs text-slate-500">
+                  Este nombre se usa para identificar tu pedido.
+                </p>
               </div>
 
               <div>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Minus, Plus, ShoppingBag, AlertCircle, FileCheck2, Eye } from 'lucide-react';
 import { MAX_POR_PRODUCTO, getPrecioEfectivo, useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 import { formatearPesos } from '../lib/whatsapp';
 import type { ProductoPublico } from '../types/database';
 import { ProductDetailModal } from './ProductDetailModal';
@@ -19,6 +20,7 @@ export function ProductCard({
   nombreCategoria,
 }: ProductCardProps) {
   const { items, addItem, updateQty } = useCart();
+  const { user } = useAuth();
   const [aviso, setAviso] = useState<string | null>(null);
   const [detalleAbierto, setDetalleAbierto] = useState(false);
 
@@ -33,6 +35,12 @@ export function ProductCard({
   const precioEfectivo = getPrecioEfectivo(producto);
 
   const handleAdd = () => {
+    if (!user) {
+      setAviso('Necesitás iniciar sesión para agregar productos al carrito.');
+      setTimeout(() => setAviso(null), 2500);
+      return;
+    }
+
     const res = addItem(producto);
     if (!res.added && res.reason) {
       setAviso(res.reason);
