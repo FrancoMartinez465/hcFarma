@@ -42,15 +42,15 @@ export function ProductCard({
 
   return (
     <>
-      <article className="group flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#c5d8f3] hover:shadow-lg sm:p-5">
+      <article className="group flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#b8d2f3] hover:shadow-lg sm:p-5">
       <div>
         {/* Imagen */}
-        <div className="relative mb-4 flex h-40 w-full items-center justify-center overflow-hidden rounded-xl bg-[#f2f6fb] sm:h-48">
+        <div className="relative mb-4 flex aspect-[4/5] max-h-[220px] w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-[#f3f8ff] to-[#edf3fb] md:aspect-[9/16] md:max-h-[260px]">
           {producto.imagen_url ? (
             <img
               src={producto.imagen_url}
               alt={producto.nombre}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain p-2"
               loading="lazy"
             />
           ) : (
@@ -77,7 +77,7 @@ export function ProductCard({
             {producto.marca}
           </p>
         )}
-        <h3 className="mt-1 line-clamp-2 text-base font-bold leading-snug text-[#17243b] sm:text-lg">
+        <h3 className="mt-1 line-clamp-2 text-[15px] font-bold leading-snug text-[#17243b] sm:text-lg">
           {producto.nombre}
         </h3>
         {producto.descripcion && (
@@ -116,7 +116,7 @@ export function ProductCard({
           </div>
         )}
 
-        {/* Disponibilidad en sucursal y límite de 2 */}
+        {/* Disponibilidad en sucursal y limite de 2 */}
         {!disponibleEnSucursal ? (
           <div className="rounded-lg bg-slate-100 px-3 py-2.5 text-center text-sm font-medium text-slate-600">
             Sin stock en {nombreSucursal}
@@ -157,7 +157,7 @@ export function ProductCard({
               </button>
             </div>
             <p className="text-xs text-center text-slate-500">
-              Máximo {MAX_POR_PRODUCTO} unidades por producto
+              Maximo {MAX_POR_PRODUCTO} unidades por producto
             </p>
           </div>
         )}
@@ -181,3 +181,4 @@ export function ProductCard({
     </>
   );
 }
+

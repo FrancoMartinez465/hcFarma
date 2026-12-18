@@ -15,7 +15,7 @@ function ContenidoApp() {
   const [ruta, setRuta] = useState<RutaApp>('home');
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-[#0B132B]">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-slate-50 via-[#f4f8ff] to-slate-100 text-[#0B132B]">
       <Navbar rutaActual={ruta} onNavigate={setRuta} />
 
       <div className="flex-1">
@@ -28,11 +28,14 @@ function ContenidoApp() {
 
       <CartDrawer onIrALogin={() => setRuta('login')} />
 
-      <footer className="mt-10 border-t border-[#263550] bg-[#14233b] text-white">
-        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-10 sm:px-6 md:grid-cols-3 md:py-12">
-          <div>
+      <footer className="relative mt-14 overflow-hidden border-t border-[#263550] bg-gradient-to-br from-[#11203a] via-[#162a49] to-[#0f1d34] text-white shadow-[0_-8px_24px_rgba(15,35,68,0.28)]">
+        <div className="pointer-events-none absolute -left-20 -top-20 h-52 w-52 rounded-full bg-[#1f6bdb]/25 blur-3xl" />
+        <div className="pointer-events-none absolute -right-24 bottom-0 h-56 w-56 rounded-full bg-[#79a41f]/20 blur-3xl" />
+
+        <div className="mx-auto grid max-w-7xl gap-6 px-5 py-10 sm:px-6 md:grid-cols-3 md:gap-8 md:py-12">
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F52BA] text-base font-black text-white">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F52BA] text-base font-black text-white shadow-lg shadow-[#0F52BA]/40">
                 HC
               </span>
               <div>
@@ -45,7 +48,7 @@ function ContenidoApp() {
             </p>
           </div>
 
-          <div>
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm">
             <h2 className="text-base font-bold text-white">Encontranos</h2>
             <p className="mt-3 flex items-start gap-2.5 text-base leading-relaxed text-slate-300">
               <MapPin className="mt-1 h-5 w-5 shrink-0 text-[#9fc1f6]" />
@@ -54,14 +57,14 @@ function ContenidoApp() {
             <button
               type="button"
               onClick={() => setRuta('sucursales')}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg text-base font-semibold text-[#b8d2fa] transition hover:text-white"
+              className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#95bbf7]/40 bg-[#0f52ba]/25 px-3 py-2 text-base font-semibold text-[#c8ddfb] transition hover:border-[#c8ddfb] hover:bg-[#0f52ba]/35 hover:text-white"
             >
               <Store className="h-4 w-4" />
               Ver direcciones y horarios
             </button>
           </div>
 
-          <div>
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm">
             <h2 className="text-base font-bold text-white">Cómo funciona</h2>
             <p className="mt-3 flex items-start gap-2.5 text-base leading-relaxed text-slate-300">
               <MessageCircle className="mt-1 h-5 w-5 shrink-0 text-[#9fc1f6]" />
@@ -74,8 +77,8 @@ function ContenidoApp() {
           </div>
         </div>
 
-        <div className="border-t border-white/10">
-          <p className="mx-auto max-w-7xl px-5 py-4 text-sm text-slate-400 sm:px-6">
+        <div className="relative border-t border-white/10 bg-black/10">
+          <p className="mx-auto max-w-7xl px-5 py-4 text-sm text-slate-300 sm:px-6">
             © {new Date().getFullYear()} HC Farma · Córdoba Capital
           </p>
         </div>

@@ -12,12 +12,20 @@ interface DisponibilidadMapa {
 
 const SECCIONES_CATALOGO = [
   { value: 'todas', label: 'Todas las secciones' },
-  { value: 'dermocosmetica', label: 'Dermocosmética' },
-  { value: 'bijouterie', label: 'Bijouterie' },
-  { value: 'perfumeria', label: 'Perfumería' },
+  { value: 'dermocosmetica', label: 'Dermocosmetica' },
+  { value: 'maquillaje', label: 'Maquillaje' },
+  { value: 'fragancia', label: 'Fragancia' },
+  { value: 'cuidado-personal', label: 'Cuidado personal' },
 ] as const;
 type SeccionCatalogo = (typeof SECCIONES_CATALOGO)[number]['value'];
 type FiltroSeccion = Exclude<SeccionCatalogo, 'todas'>;
+
+const PALABRAS_SECCION: Record<FiltroSeccion, string[]> = {
+  dermocosmetica: ['dermocosmetica', 'dermocosmetico', 'dermocosmeticos'],
+  maquillaje: ['maquillaje', 'make up', 'makeup'],
+  fragancia: ['fragancia', 'fragancias', 'perfumeria', 'perfume', 'perfumes', 'colonia'],
+  'cuidado-personal': ['cuidado personal', 'higiene personal', 'higiene', 'cuidado corporal'],
+};
 
 function normalizarCategoria(valor: string): string {
   return valor
@@ -114,20 +122,21 @@ export function HomePage() {
   const categoriasPorSeccion = useMemo(() => {
     const coincidencias: Record<FiltroSeccion, Set<string>> = {
       dermocosmetica: new Set<string>(),
-      bijouterie: new Set<string>(),
-      perfumeria: new Set<string>(),
+      maquillaje: new Set<string>(),
+      fragancia: new Set<string>(),
+      'cuidado-personal': new Set<string>(),
     };
 
     for (const categoria of categorias) {
       const identidad = normalizarCategoria(`${categoria.slug} ${categoria.nombre}`);
-      if (identidad.includes('dermocosmetica')) {
-        coincidencias.dermocosmetica.add(categoria.id);
-      }
-      if (identidad.includes('bijouterie')) {
-        coincidencias.bijouterie.add(categoria.id);
-      }
-      if (identidad.includes('perfumeria')) {
-        coincidencias.perfumeria.add(categoria.id);
+
+      for (const [seccion, palabras] of Object.entries(PALABRAS_SECCION) as [
+        FiltroSeccion,
+        string[],
+      ][]) {
+        if (palabras.some((palabra) => identidad.includes(normalizarCategoria(palabra)))) {
+          coincidencias[seccion].add(categoria.id);
+        }
       }
     }
 
@@ -143,11 +152,21 @@ export function HomePage() {
     const q = busqueda.trim().toLowerCase();
 
     return productos.filter((p) => {
-      if (
-        categoriaSeleccionada !== 'todas' &&
-        !categoriasPorSeccion[categoriaSeleccionada].has(p.categoria_id ?? '')
-      ) {
-        return false;
+      if (categoriaSeleccionada !== 'todas') {
+        const categoriaId = p.categoria_id ?? '';
+        const coincidePorCategoria = categoriasPorSeccion[categoriaSeleccionada].has(categoriaId);
+
+        if (!coincidePorCategoria) {
+          const nombreCategoria = nombreCategoriaPorId.get(categoriaId) ?? '';
+          const textoProducto = normalizarCategoria(
+            `${nombreCategoria} ${p.nombre} ${p.marca ?? ''} ${p.descripcion ?? ''}`
+          );
+          const coincidePorTexto = PALABRAS_SECCION[categoriaSeleccionada].some((palabra) =>
+            textoProducto.includes(normalizarCategoria(palabra))
+          );
+
+          if (!coincidePorTexto) return false;
+        }
       }
 
       if (soloOfertas && !esProductoEnOferta(p)) return false;
@@ -161,7 +180,14 @@ export function HomePage() {
 
       return true;
     });
-  }, [productos, busqueda, categoriaSeleccionada, soloOfertas, categoriasPorSeccion]);
+  }, [
+    productos,
+    busqueda,
+    categoriaSeleccionada,
+    soloOfertas,
+    categoriasPorSeccion,
+    nombreCategoriaPorId,
+  ]);
 
   // Ordenar primero los disponibles en la sucursal activa
   const productosOrdenados = useMemo(() => {
@@ -173,44 +199,52 @@ export function HomePage() {
   }, [productosFiltrados, disponiblesMap]);
 
   return (
-    <main className="mx-auto max-w-7xl space-y-8 px-4 py-7 sm:px-6 sm:py-10">
+    <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:space-y-9 sm:px-6 sm:py-9">
       <PromoCarousel
         productosOferta={productosOferta}
         onVerOfertas={() => setSoloOfertas(true)}
       />
 
-      <section className="space-y-6">
+      <section className="space-y-6 rounded-[28px] border border-[#d2e3fa] bg-gradient-to-b from-white to-[#f8fbff] p-4 shadow-[0_12px_34px_rgba(15,35,68,0.09)] sm:space-y-7 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl">
-                Catálogo de Productos
+              <h1 className="text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl lg:text-5xl">
+                Catalogo de Productos
               </h1>
-              <p className="mt-2 text-base leading-relaxed text-slate-600">
+              <p className="mt-2 text-base leading-relaxed text-slate-600 sm:text-[17px]">
                 {sucursalActiva
-                  ? `Disponibilidad para ${sucursalActiva.nombre}. Pedí por WhatsApp sin pago online.`
-                  : 'Seleccioná una sucursal para ver disponibilidad.'}
+                  ? `Disponibilidad para ${sucursalActiva.nombre}. Pedi por WhatsApp sin pago online.`
+                  : 'Selecciona una sucursal para ver disponibilidad.'}
               </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[#eaf2ff] px-3 py-1 text-xs font-semibold text-[#0F52BA]">
+                  Pedido por WhatsApp
+                </span>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                  Maximo 2 unidades por producto
+                </span>
+              </div>
             </div>
             {soloOfertas && (
               <button
                 type="button"
                 onClick={() => setSoloOfertas(false)}
-                className="w-fit rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-base font-semibold text-[#0F52BA] transition hover:bg-[#eaf2ff]"
+                className="w-fit rounded-xl border border-[#bcd3f3] bg-white px-4 py-2.5 text-base font-semibold text-[#0F52BA] shadow-sm transition hover:bg-[#eaf2ff]"
               >
-                Ver catálogo completo
+                Ver catalogo completo
               </button>
             )}
           </div>
 
-          <div className="flex flex-col md:flex-row gap-3">
-            <div className="relative flex-1">
+          <div className="rounded-2xl border border-[#e1ebf8] bg-white/90 p-3 shadow-sm sm:p-4 md:flex md:gap-3">
+            <div className="relative mb-3 md:mb-0 md:flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar por nombre, marca o código..."
-                className="h-[50px] w-full rounded-xl border border-slate-300 bg-white py-0 pl-11 pr-4 text-base text-[#17243b] placeholder:text-slate-500 shadow-xs focus:border-[#0F52BA] focus:outline-none"
+                placeholder="Buscar por nombre, marca o codigo..."
+                className="h-[50px] w-full rounded-2xl border border-[#c7d8ef] bg-white py-0 pl-11 pr-4 text-base text-[#17243b] placeholder:text-slate-500 shadow-sm transition focus:border-[#0F52BA] focus:ring-2 focus:ring-[#0F52BA]/15 focus:outline-none"
               />
             </div>
 
@@ -223,17 +257,17 @@ export function HomePage() {
                   setMenuSeccionesAbierto(false);
                 }
               }}
-              className="group relative w-full md:max-w-xs"
+              className="group relative w-full md:max-w-sm"
             >
               <summary
                 aria-haspopup="menu"
                 aria-expanded={menuSeccionesAbierto}
-                className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-left shadow-xs transition hover:border-[#9bbbe8] md:h-[50px] [&::-webkit-details-marker]:hidden"
+                className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl border border-[#c7d8ef] bg-white px-4 py-2.5 text-left shadow-sm transition hover:border-[#8fb5eb] md:h-[50px] [&::-webkit-details-marker]:hidden"
               >
                 <LayoutGrid className="h-5 w-5 shrink-0 text-[#0F52BA]" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs font-medium text-slate-500 md:hidden">
-                    Sección
+                    Seccion
                   </span>
                   <span className="block truncate text-base font-semibold text-[#17243b]">
                     {SECCIONES_CATALOGO.find(
@@ -250,7 +284,7 @@ export function HomePage() {
               {menuSeccionesAbierto && (
                 <div
                   role="menu"
-                  aria-label="Elegir sección"
+                  aria-label="Elegir seccion"
                   className="absolute left-0 top-full z-30 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl"
                 >
                   {SECCIONES_CATALOGO.map((seccion) => {
@@ -279,16 +313,16 @@ export function HomePage() {
           </div>
 
           {loadingCatalogo || loadingSucursal ? (
-            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="h-76 animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
+                  className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white p-4 sm:h-80"
                 />
               ))}
             </div>
           ) : productosOrdenados.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center space-y-3">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
               <p className="text-base font-semibold text-slate-700">
                 No encontramos productos con esos filtros.
               </p>
@@ -299,13 +333,13 @@ export function HomePage() {
                   setCategoriaSeleccionada('todas');
                   setSoloOfertas(false);
                 }}
-                className="rounded-xl bg-[#0F52BA] px-4 py-2 text-sm font-bold text-white cursor-pointer"
+                className="cursor-pointer rounded-xl bg-[#0F52BA] px-4 py-2 text-sm font-bold text-white shadow-sm"
               >
                 Limpiar filtros
               </button>
             </div>
           ) : (
-            <section className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            <section className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3">
               {productosOrdenados.map((prod) => (
                 <ProductCard
                   key={prod.id}
@@ -313,7 +347,7 @@ export function HomePage() {
                   disponibleEnSucursal={Boolean(disponiblesMap[prod.id])}
                   nombreSucursal={sucursalActiva?.nombre ?? 'la sucursal'}
                   nombreCategoria={
-                    nombreCategoriaPorId.get(prod.categoria_id ?? '') ?? 'Sin categoría'
+                    nombreCategoriaPorId.get(prod.categoria_id ?? '') ?? 'Sin categoria'
                   }
                 />
               ))}
@@ -323,3 +357,6 @@ export function HomePage() {
     </main>
   );
 }
+
+
+

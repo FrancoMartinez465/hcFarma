@@ -7,6 +7,31 @@ interface SucursalSelectorProps {
   mobile?: boolean;
 }
 
+function nombreCortoSucursal(nombre: string, slug: string): string {
+  const slugNormalizado = slug.toLowerCase();
+  const nombreNormalizado = nombre.toLowerCase();
+
+  if (slugNormalizado.includes('gandhi') || nombreNormalizado.includes('gandhi')) {
+    return 'gandhi';
+  }
+  if (
+    slugNormalizado.includes('ruta-20') ||
+    slugNormalizado.includes('ruta20') ||
+    nombreNormalizado.includes('ruta 20')
+  ) {
+    return 'ruta 20';
+  }
+  if (
+    slugNormalizado.includes('san-martin') ||
+    slugNormalizado.includes('sanmartin') ||
+    nombreNormalizado.includes('san martin')
+  ) {
+    return 'san martin';
+  }
+
+  return nombre.replace(/^hc\s*farma\s*/i, '').trim() || nombre;
+}
+
 export function SucursalSelector({ mobile = false }: SucursalSelectorProps) {
   const { sucursales, sucursalActiva, loading, selectSucursal } = useSucursal();
   const menuRef = useRef<HTMLDetailsElement>(null);
@@ -61,7 +86,7 @@ export function SucursalSelector({ mobile = false }: SucursalSelectorProps) {
               Sucursal para consultar
             </span>
             <span className="block text-base font-bold text-[#17243b]">
-              {sucursalActiva.nombre}
+              {nombreCortoSucursal(sucursalActiva.nombre, sucursalActiva.slug)}
             </span>
             <span
               title={estadoActual.detalle}
@@ -77,7 +102,7 @@ export function SucursalSelector({ mobile = false }: SucursalSelectorProps) {
         ) : (
           <>
             <span className="block min-w-0 max-w-[140px] truncate text-base font-bold text-[#17243b]">
-              {sucursalActiva.nombre}
+              {nombreCortoSucursal(sucursalActiva.nombre, sucursalActiva.slug)}
             </span>
             <span
               title={estadoActual.detalle}
@@ -134,9 +159,8 @@ export function SucursalSelector({ mobile = false }: SucursalSelectorProps) {
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-base font-bold">{sucursal.nombre}</span>
-                  <span className="mt-0.5 block text-sm leading-snug text-slate-600">
-                    {sucursal.direccion}
+                  <span className="block text-base font-bold">
+                    {nombreCortoSucursal(sucursal.nombre, sucursal.slug)}
                   </span>
                   <span
                     className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -156,3 +180,4 @@ export function SucursalSelector({ mobile = false }: SucursalSelectorProps) {
     </details>
   );
 }
+

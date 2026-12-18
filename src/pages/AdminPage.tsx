@@ -8,13 +8,22 @@ import {
   Pencil,
   Trash2,
   Lock,
+  Users,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSucursal } from '../context/SucursalContext';
 import { supabase } from '../lib/supabase';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
-import type { Categoria, ProductoAdmin, Promocion } from '../types/database';
+import type {
+  Categoria,
+  PedidoItemResumen,
+  PedidoResumen,
+  PerfilCliente,
+  ProductoAdmin,
+  Promocion,
+} from '../types/database';
 
 interface FilaImportacion {
   codigo: string;
@@ -24,7 +33,22 @@ interface FilaImportacion {
   precio: number;
 }
 
-type TabAdmin = 'productos' | 'promos' | 'importar';
+type TabAdmin = 'productos' | 'promos' | 'importar' | 'usuarios';
+
+interface UsuarioAdminRow extends PerfilCliente {
+  created_at?: string;
+}
+
+interface PedidoAdminConItems extends PedidoResumen {
+  items: PedidoItemResumen[];
+}
+
+interface PedidoUsuarioRow {
+  user_id: string | null;
+  cliente_nombre: string | null;
+  cliente_telefono: string | null;
+  created_at: string;
+}
 
 export function AdminPage() {
   const { isAdmin, loading: loadingAuth } = useAuth();
@@ -36,6 +60,7 @@ export function AdminPage() {
   const [promos, setPromos] = useState<Promocion[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [eliminandoProductoId, setEliminandoProductoId] = useState<string | null>(null);
 
   // Estado formulario producto
   const [editId, setEditId] = useState<string | null>(null);
@@ -54,16 +79,32 @@ export function AdminPage() {
   const [guardandoProd, setGuardandoProd] = useState(false);
   const [subiendoImagenes, setSubiendoImagenes] = useState(false);
 
-  // Estado formulario promoción
+  // Estado formulario promocin
   const [promoTitulo, setPromoTitulo] = useState('');
   const [promoSubtitulo, setPromoSubtitulo] = useState('');
   const [promoImagenUrl, setPromoImagenUrl] = useState('');
+  const [promoImagenesAdicionales, setPromoImagenesAdicionales] = useState<string[]>([]);
+  const [nuevaPromoImagenUrl, setNuevaPromoImagenUrl] = useState('');
+  const [promoImagenLocal, setPromoImagenLocal] = useState<string | null>(null);
+  const [errorVistaPreviaPromo, setErrorVistaPreviaPromo] = useState(false);
+  const [subiendoPromoImagen, setSubiendoPromoImagen] = useState(false);
   const [promoLinkUrl, setPromoLinkUrl] = useState('');
   const [guardandoPromo, setGuardandoPromo] = useState(false);
+  const [promoEditId, setPromoEditId] = useState<string | null>(null);
+  const [promoSucursalesSel, setPromoSucursalesSel] = useState<string[] | null>(null);
 
   // Estado importador Excel / CSV / PDF
   const [filasPreview, setFilasPreview] = useState<FilaImportacion[]>([]);
   const [importando, setImportando] = useState(false);
+
+  // Estado usuarios e historial
+  const [usuarios, setUsuarios] = useState<UsuarioAdminRow[]>([]);
+  const [loadingUsuarios, setLoadingUsuarios] = useState(false);
+  const [filtroUsuarios, setFiltroUsuarios] = useState('');
+  const [usuarioSeleccionadoId, setUsuarioSeleccionadoId] = useState<string | null>(null);
+  const [pedidosUsuarioSel, setPedidosUsuarioSel] = useState<PedidoAdminConItems[]>([]);
+  const [loadingPedidosUsuario, setLoadingPedidosUsuario] = useState(false);
+  const [pedidoExpandidoId, setPedidoExpandidoId] = useState<string | null>(null);
 
   const cargarTodo = async () => {
     const [{ data: cats }, { data: prods }, { data: prms }] = await Promise.all([
@@ -88,6 +129,169 @@ export function AdminPage() {
     }
   }, [sucursales, editId, sucursalesSel.length]);
 
+  useEffect(() => {
+    if (!promoImagenLocal) return;
+    return () => URL.revokeObjectURL(promoImagenLocal);
+  }, [promoImagenLocal]);
+
+  const cargarUsuarios = async () => {
+    setLoadingUsuarios(true);
+    try {
+      const [{ data: perfilesRows, error: errorPerfiles }, { data: pedidosRows, error: errorPedidos }] =
+        await Promise.all([
+          supabase
+            .from('perfiles')
+            .select('user_id, nombre, telefono, direccion_habitual, sucursal_preferida_id')
+            .order('nombre', { ascending: true }),
+          supabase
+            .from('pedidos')
+            .select('user_id, cliente_nombre, cliente_telefono, created_at')
+            .order('created_at', { ascending: false })
+            .limit(300),
+        ]);
+
+      if (errorPerfiles) {
+        throw new Error(
+          mensajeErrorEnEspanol(errorPerfiles, 'No se pudieron cargar los usuarios registrados.')
+        );
+      }
+      if (errorPedidos) {
+        throw new Error(
+          mensajeErrorEnEspanol(errorPedidos, 'No se pudo completar el listado de usuarios.')
+        );
+      }
+
+      const mapaUsuarios = new Map<string, UsuarioAdminRow>();
+
+      for (const perfil of (perfilesRows as UsuarioAdminRow[] | null) ?? []) {
+        if (!perfil.user_id) continue;
+        mapaUsuarios.set(perfil.user_id, perfil);
+      }
+
+      for (const pedido of (pedidosRows as PedidoUsuarioRow[] | null) ?? []) {
+        if (!pedido.user_id || mapaUsuarios.has(pedido.user_id)) continue;
+
+        mapaUsuarios.set(pedido.user_id, {
+          user_id: pedido.user_id,
+          nombre: pedido.cliente_nombre?.trim() || 'Usuario registrado',
+          telefono: pedido.cliente_telefono?.trim() || null,
+          direccion_habitual: null,
+          sucursal_preferida_id: null,
+        });
+      }
+
+      const lista = Array.from(mapaUsuarios.values()).sort((a, b) => {
+        const nombreA = (a.nombre || '').toLowerCase();
+        const nombreB = (b.nombre || '').toLowerCase();
+        return nombreA.localeCompare(nombreB, 'es');
+      });
+
+      setUsuarios(lista);
+
+      if (!usuarioSeleccionadoId && lista.length > 0) {
+        setUsuarioSeleccionadoId(lista[0].user_id);
+      }
+    } catch (err) {
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudieron cargar los usuarios.'));
+    } finally {
+      setLoadingUsuarios(false);
+    }
+  };
+
+  const cargarHistorialUsuario = async (userId: string) => {
+    setLoadingPedidosUsuario(true);
+    setPedidosUsuarioSel([]);
+    setPedidoExpandidoId(null);
+    try {
+      const { data: rowsPedidos, error: errorPedidos } = await supabase
+        .from('pedidos')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(30);
+
+      if (errorPedidos) {
+        throw new Error(
+          mensajeErrorEnEspanol(errorPedidos, 'No se pudo cargar el historial del usuario.')
+        );
+      }
+
+      const listaPedidos = (rowsPedidos as PedidoResumen[] | null) ?? [];
+      if (listaPedidos.length === 0) {
+        setPedidosUsuarioSel([]);
+        return;
+      }
+
+      const ids = listaPedidos.map((pedido) => pedido.id);
+      const { data: rowsItems, error: errorItems } = await supabase
+        .from('pedido_items')
+        .select('*')
+        .in('pedido_id', ids);
+
+      if (errorItems) {
+        throw new Error(
+          mensajeErrorEnEspanol(errorItems, 'No se pudieron cargar los items de pedidos.')
+        );
+      }
+
+      const itemsPorPedido = new Map<string, PedidoItemResumen[]>();
+      for (const item of (rowsItems as PedidoItemResumen[] | null) ?? []) {
+        const lista = itemsPorPedido.get(item.pedido_id) ?? [];
+        lista.push(item);
+        itemsPorPedido.set(item.pedido_id, lista);
+      }
+
+      setPedidosUsuarioSel(
+        listaPedidos.map((pedido) => ({
+          ...pedido,
+          items: itemsPorPedido.get(pedido.id) ?? [],
+        }))
+      );
+    } catch (err) {
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo cargar el historial del usuario.'));
+    } finally {
+      setLoadingPedidosUsuario(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab !== 'usuarios') return;
+    void cargarUsuarios();
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab !== 'usuarios' || !usuarioSeleccionadoId) return;
+    void cargarHistorialUsuario(usuarioSeleccionadoId);
+  }, [tab, usuarioSeleccionadoId]);
+
+  const usuariosFiltrados = usuarios.filter((usuario) => {
+    const texto = filtroUsuarios.trim().toLowerCase();
+    if (!texto) return true;
+
+    const nombreNormalizado = (usuario.nombre ?? '').toLowerCase();
+    const telefonoNormalizado = (usuario.telefono ?? '').toLowerCase();
+    const userIdNormalizado = usuario.user_id.toLowerCase();
+    return (
+      nombreNormalizado.includes(texto) ||
+      telefonoNormalizado.includes(texto) ||
+      userIdNormalizado.includes(texto)
+    );
+  });
+
+  const usuarioSeleccionado =
+    usuarios.find((usuario) => usuario.user_id === usuarioSeleccionadoId) ?? null;
+
+  const obtenerNombreSucursal = (sucursalId: string): string => {
+    const sucursal = sucursales.find((item) => item.id === sucursalId);
+    return sucursal?.nombre ?? sucursalId;
+  };
+
+  const sucursalesPromoSeleccionadas =
+    promoSucursalesSel ?? sucursales.map((sucursal) => sucursal.id);
+  const todasSucursalesPromoSeleccionadas =
+    sucursales.length > 0 &&
+    sucursalesPromoSeleccionadas.length === sucursales.length;
+
   if (loadingAuth) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-10 text-sm text-slate-500">
@@ -104,7 +308,7 @@ export function AdminPage() {
         </div>
         <h1 className="text-xl font-extrabold text-[#0B132B]">Acceso restringido</h1>
         <p className="text-sm text-slate-600">
-          Esta sección es exclusiva para el personal autorizado de HC Farma.
+          Esta seccin es exclusiva para el personal autorizado de HC Farma.
         </p>
       </main>
     );
@@ -179,7 +383,7 @@ export function AdminPage() {
       setImagenUrl(url);
       setStatusMsg('Foto del producto subida.');
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la foto. Intentá nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la foto. Intent nuevamente.'));
     }
   };
 
@@ -192,7 +396,7 @@ export function AdminPage() {
     if (archivos.length === 0) return;
 
     if (imagenesAdicionales.length + archivos.length > 2) {
-      setErrorMsg('Podés agregar hasta 2 fotos adicionales (3 en total).');
+      setErrorMsg('Pods agregar hasta 2 fotos adicionales (3 en total).');
       return;
     }
 
@@ -209,7 +413,7 @@ export function AdminPage() {
         urls.length === 1 ? 'Foto adicional subida.' : 'Fotos adicionales subidas.'
       );
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudieron subir las fotos. Intentá nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudieron subir las fotos. Intent nuevamente.'));
     } finally {
       setSubiendoImagenes(false);
     }
@@ -227,13 +431,13 @@ export function AdminPage() {
         precioOferta.trim() === '' ? null : Number(precioOferta);
 
       if (Number.isNaN(precioNum) || precioNum < 0) {
-        throw new Error('Ingresá un precio válido.');
+        throw new Error('Ingres un precio vlido.');
       }
       if (ofertaNum !== null && (Number.isNaN(ofertaNum) || ofertaNum < 0)) {
-        throw new Error('Ingresá un precio de oferta válido.');
+        throw new Error('Ingres un precio de oferta vlido.');
       }
       if (imagenesAdicionales.length > 2) {
-        throw new Error('Un producto puede tener como máximo 3 fotos en total.');
+        throw new Error('Un producto puede tener como mximo 3 fotos en total.');
       }
 
       const payload = {
@@ -294,56 +498,207 @@ export function AdminPage() {
       limpiarFormProducto();
       await cargarTodo();
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo guardar el producto. Intentá nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo guardar el producto. Intent nuevamente.'));
     } finally {
       setGuardandoProd(false);
     }
   };
 
-  const handleSubirImagenPromo = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleEliminarProducto = async (prod: ProductoAdmin) => {
+    const confirmado = window.confirm(
+      `Seguro que quers eliminar "${prod.nombre}"? Esta accin no se puede deshacer.`
+    );
+    if (!confirmado) return;
+
     setErrorMsg(null);
+    setStatusMsg(null);
+    setEliminandoProductoId(prod.id);
+
     try {
-      const url = await subirArchivoStorage(file, 'promociones');
-      setPromoImagenUrl(url);
-      setStatusMsg('Imagen de promoción subida.');
+      const { error: errSp } = await supabase
+        .from('sucursal_productos')
+        .delete()
+        .eq('producto_id', prod.id);
+      if (errSp) {
+        throw new Error(
+          mensajeErrorEnEspanol(
+            errSp,
+            'No se pudo eliminar la disponibilidad de sucursales del producto.'
+          )
+        );
+      }
+
+      const { error: errProd } = await supabase
+        .from('productos')
+        .delete()
+        .eq('id', prod.id);
+      if (errProd) {
+        throw new Error(
+          mensajeErrorEnEspanol(errProd, 'No se pudo eliminar el producto.')
+        );
+      }
+
+      if (editId === prod.id) {
+        limpiarFormProducto();
+      }
+      setStatusMsg('Producto eliminado correctamente.');
+      await cargarTodo();
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la imagen. Intentá nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo eliminar el producto.'));
+    } finally {
+      setEliminandoProductoId(null);
     }
   };
 
-  const handleCrearPromo = async (e: React.FormEvent) => {
+  const handleSubirImagenPromo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setPromoImagenLocal(URL.createObjectURL(file));
+    setErrorVistaPreviaPromo(false);
+    setSubiendoPromoImagen(true);
+    try {
+      const url = await subirArchivoStorage(file, 'promociones');
+      setPromoImagenUrl(url);
+      setPromoImagenLocal(null);
+      setStatusMsg('Imagen de promocin subida.');
+    } catch (err) {
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la imagen. Intent nuevamente.'));
+    } finally {
+      setSubiendoPromoImagen(false);
+    }
+  };
+
+  const limpiarFormPromo = () => {
+    setPromoEditId(null);
+    setPromoTitulo('');
+    setPromoSubtitulo('');
+    setPromoImagenUrl('');
+    setPromoImagenesAdicionales([]);
+    setNuevaPromoImagenUrl('');
+    setPromoImagenLocal(null);
+    setErrorVistaPreviaPromo(false);
+    setPromoLinkUrl('');
+    setPromoSucursalesSel(null);
+  };
+
+  const editarPromo = (promo: Promocion) => {
+    setPromoEditId(promo.id);
+    setPromoTitulo(promo.titulo);
+    setPromoSubtitulo(promo.subtitulo ?? '');
+    setPromoImagenUrl(promo.imagen_url);
+    setPromoImagenesAdicionales(
+      [...new Set(promo.imagenes_urls ?? [])]
+        .filter((url) => url && url !== promo.imagen_url)
+        .slice(0, 2)
+    );
+    setNuevaPromoImagenUrl('');
+    setPromoImagenLocal(null);
+    setErrorVistaPreviaPromo(false);
+    setPromoLinkUrl(promo.link_url ?? '');
+    const sucursalesActivas = sucursales.map((sucursal) => sucursal.id);
+    const sucursalesDePromo = (promo.sucursal_ids ?? []).filter((id) =>
+      sucursalesActivas.includes(id)
+    );
+    setPromoSucursalesSel(
+      sucursalesDePromo.length > 0 ? sucursalesDePromo : sucursalesActivas
+    );
+    setErrorMsg(null);
+    setStatusMsg(null);
+  };
+
+  const cambiarSucursalPromo = (sucursalId: string, marcada: boolean) => {
+    const seleccionadas =
+      promoSucursalesSel ?? sucursales.map((sucursal) => sucursal.id);
+    setPromoSucursalesSel(
+      marcada
+        ? [...new Set([...seleccionadas, sucursalId])]
+        : seleccionadas.filter((id) => id !== sucursalId)
+    );
+  };
+
+  const agregarImagenUrlPromo = () => {
+    setErrorMsg(null);
+    const url = nuevaPromoImagenUrl.trim();
+    if (!url) {
+      setErrorMsg('Ingres una URL para agregar otra imagen.');
+      return;
+    }
+    if (promoImagenesAdicionales.length >= 2) {
+      setErrorMsg('Cada promocin puede tener hasta 3 imgenes en total.');
+      return;
+    }
+
+    try {
+      const urlValidada = new URL(url);
+      if (!['http:', 'https:'].includes(urlValidada.protocol)) {
+        throw new Error('Ingres una URL web vlida para la imagen.');
+      }
+    } catch {
+      setErrorMsg('Ingres una URL web vlida para la imagen.');
+      return;
+    }
+
+    if (url === promoImagenUrl.trim() || promoImagenesAdicionales.includes(url)) {
+      setErrorMsg('Esa imagen ya est agregada a la promocin.');
+      return;
+    }
+
+    setPromoImagenesAdicionales((actuales) => [...actuales, url]);
+    setNuevaPromoImagenUrl('');
+    setErrorVistaPreviaPromo(false);
+    setStatusMsg('Imagen adicional agregada.');
+  };
+
+  const handleGuardarPromo = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setStatusMsg(null);
+    if (subiendoPromoImagen) {
+      setErrorMsg('Esper a que termine la carga de la imagen.');
+      return;
+    }
     if (!promoImagenUrl.trim()) {
-      setErrorMsg('Subí o ingresá una imagen para la promoción.');
+      setErrorMsg('Sub o ingres una imagen para la promocin.');
+      return;
+    }
+    const sucursalIds =
+      promoSucursalesSel ?? sucursales.map((sucursal) => sucursal.id);
+    if (sucursalIds.length === 0) {
+      setErrorMsg('Selecciona al menos una sucursal para esta promocin.');
       return;
     }
 
     setGuardandoPromo(true);
     try {
-      const { error } = await supabase.from('promociones').insert({
+      const promoExistente = promos.find((promo) => promo.id === promoEditId);
+      const datosPromo = {
         titulo: promoTitulo.trim(),
         subtitulo: promoSubtitulo.trim() || null,
         imagen_url: promoImagenUrl.trim(),
+        imagenes_urls: promoImagenesAdicionales,
         link_url: promoLinkUrl.trim() || null,
-        orden: promos.length + 1,
-        activa: true,
-      });
+        sucursal_ids: sucursalIds,
+        orden: promoExistente?.orden ?? promos.length + 1,
+        activa: promoExistente?.activa ?? true,
+      };
+      const { error } = promoEditId
+        ? await supabase.from('promociones').update(datosPromo).eq('id', promoEditId)
+        : await supabase.from('promociones').insert(datosPromo);
       if (error) {
-        throw new Error(mensajeErrorEnEspanol(error, 'No se pudo guardar la promoción.'));
+        throw new Error(mensajeErrorEnEspanol(error, 'No se pudo guardar la promocin.'));
       }
 
-      setPromoTitulo('');
-      setPromoSubtitulo('');
-      setPromoImagenUrl('');
-      setPromoLinkUrl('');
-      setStatusMsg('Promoción agregada al carrusel.');
+      setStatusMsg(
+        promoEditId ? 'Promocin actualizada.' : 'Promocin agregada al carrusel.'
+      );
+      limpiarFormPromo();
       await cargarTodo();
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo crear la promoción. Intentá nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo crear la promocin. Intent nuevamente.'));
     } finally {
       setGuardandoPromo(false);
     }
@@ -351,6 +706,7 @@ export function AdminPage() {
 
   const handleEliminarPromo = async (id: string) => {
     await supabase.from('promociones').delete().eq('id', id);
+    if (promoEditId === id) limpiarFormPromo();
     await cargarTodo();
   };
 
@@ -402,7 +758,7 @@ export function AdminPage() {
         .replace(/\s+/g, ' ')
         .trim();
 
-      // Busca patrón: CODIGO ... NOMBRE ... PRECIO (ej: 4006000003870 Protector Solar 19800,00)
+      // Busca patrn: CODIGO ... NOMBRE ... PRECIO (ej: 4006000003870 Protector Solar 19800,00)
       const match = linea.match(/^(\d{4,15})\s+(.+?)\s+([\d.,]+)$/);
       if (match) {
         const [, cod, desc, precStr] = match;
@@ -433,7 +789,7 @@ export function AdminPage() {
         setFilasPreview(filasPdf);
         if (filasPdf.length === 0) {
           setErrorMsg(
-            'No se detectaron líneas con código y precio en el PDF. Para listas largas o complejas, Excel/CSV es más preciso.'
+            'No se detectaron lneas con cdigo y precio en el PDF. Para listas largas o complejas, Excel/CSV es ms preciso.'
           );
         }
       } else {
@@ -445,7 +801,7 @@ export function AdminPage() {
       }
     } catch (err) {
       setErrorMsg(
-        mensajeErrorEnEspanol(err, 'No se pudo leer el archivo. Verificá que sea válido e intentá nuevamente.')
+        mensajeErrorEnEspanol(err, 'No se pudo leer el archivo. Verific que sea vlido e intent nuevamente.')
       );
     }
   };
@@ -467,13 +823,13 @@ export function AdminPage() {
 
       const res = Array.isArray(data) ? data[0] : data;
       setStatusMsg(
-        `Importación lista: ${res?.actualizados ?? 0} actualizados, ${res?.creados ?? 0} nuevos incorporados, ${res?.omitidos ?? 0} omitidos.`
+        `Importacin lista: ${res?.actualizados ?? 0} actualizados, ${res?.creados ?? 0} nuevos incorporados, ${res?.omitidos ?? 0} omitidos.`
       );
       setFilasPreview([]);
       await cargarTodo();
     } catch (err) {
       setErrorMsg(
-        mensajeErrorEnEspanol(err, 'No se pudo importar el archivo. Revisá su contenido e intentá nuevamente.')
+        mensajeErrorEnEspanol(err, 'No se pudo importar el archivo. Revis su contenido e intent nuevamente.')
       );
     } finally {
       setImportando(false);
@@ -491,14 +847,14 @@ export function AdminPage() {
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl">
-            Panel de Farmacia — HC Farma
+            Panel de Farmacia  HC Farma
           </h1>
           <p className="mt-2 text-base leading-relaxed text-slate-600">
-            Administrá productos, rebajas, promociones del carrusel y listas de precios.
+            Administr productos, rebajas, promociones del carrusel y listas de precios.
           </p>
         </div>
 
-        {/* Pestañas */}
+        {/* Pestaas */}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -538,6 +894,19 @@ export function AdminPage() {
             <FileSpreadsheet className="h-4 w-4" />
             Importar Excel / PDF
           </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('usuarios')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-base font-bold transition ${
+              tab === 'usuarios'
+                ? 'bg-[#0F52BA] text-white'
+                : 'border border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            Usuarios y pedidos
+          </button>
         </div>
       </div>
 
@@ -570,7 +939,7 @@ export function AdminPage() {
                   onClick={limpiarFormProducto}
                   className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
                 >
-                  Cancelar edición
+                  Cancelar edicin
                 </button>
               )}
             </div>
@@ -578,7 +947,7 @@ export function AdminPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Código interno *
+                  Cdigo interno *
                 </label>
                 <input
                   type="text"
@@ -590,7 +959,7 @@ export function AdminPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Código de barras (admin)
+                  Cdigo de barras (admin)
                 </label>
                 <input
                   type="text"
@@ -628,14 +997,14 @@ export function AdminPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Categoría
+                  Categora
                 </label>
                 <select
                   value={categoriaId}
                   onChange={(e) => setCategoriaId(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 >
-                  <option value="">Sin categoría</option>
+                  <option value="">Sin categora</option>
                   {categorias.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nombre}
@@ -710,7 +1079,7 @@ export function AdminPage() {
                 className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:font-semibold file:text-slate-700 disabled:opacity-50"
               />
               <p className="mt-1 text-xs text-slate-500">
-                La foto principal más estas imágenes se muestran en el detalle del producto.
+                La foto principal ms estas imgenes se muestran en el detalle del producto.
               </p>
               {imagenesAdicionales.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-3">
@@ -770,7 +1139,7 @@ export function AdminPage() {
                 checked={requiereReceta}
                 onChange={(e) => setRequiereReceta(e.target.checked)}
               />
-              Requiere receta / validación farmacéutica
+              Requiere receta / validacin farmacutica
             </label>
 
             <button
@@ -788,7 +1157,7 @@ export function AdminPage() {
             </button>
           </form>
 
-          {/* Listado rápido */}
+          {/* Listado rpido */}
           <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
             <h2 className="text-base font-extrabold text-[#0B132B]">
               Productos cargados ({productos.length})
@@ -807,8 +1176,8 @@ export function AdminPage() {
                         {p.nombre}
                       </p>
                       <p className="text-xs text-slate-500">
-                        Cód: {p.codigo}
-                        {p.codigo_barras ? ` · Barras: ${p.codigo_barras}` : ''}
+                        Cd: {p.codigo}
+                        {p.codigo_barras ? `  Barras: ${p.codigo_barras}` : ''}
                       </p>
                     </div>
 
@@ -838,6 +1207,16 @@ export function AdminPage() {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleEliminarProducto(p)}
+                        title="Eliminar producto"
+                        disabled={eliminandoProductoId === p.id}
+                        className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -851,16 +1230,27 @@ export function AdminPage() {
       {tab === 'promos' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form
-            onSubmit={handleCrearPromo}
+            onSubmit={handleGuardarPromo}
             className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 space-y-3.5 h-fit"
           >
-            <h2 className="text-base font-extrabold text-[#0B132B]">
-              Nueva promoción / oferta
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-extrabold text-[#0B132B]">
+                {promoEditId ? 'Editar promocin' : 'Nueva promocin / oferta'}
+              </h2>
+              {promoEditId && (
+                <button
+                  type="button"
+                  onClick={limpiarFormPromo}
+                  className="text-xs font-semibold text-slate-500 hover:text-[#0F52BA]"
+                >
+                  Cancelar edicin
+                </button>
+              )}
+            </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Título *
+                Ttulo *
               </label>
               <input
                 type="text"
@@ -874,35 +1264,213 @@ export function AdminPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Subtítulo
+                Subttulo
               </label>
               <input
                 type="text"
                 value={promoSubtitulo}
                 onChange={(e) => setPromoSubtitulo(e.target.value)}
-                placeholder="Válido en las 3 sucursales de Córdoba"
+                placeholder="Vlido en las 3 sucursales de Crdoba"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Foto de promoción *
+                Imagen de promocin *
+              </label>
+              <label
+                className={`flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 transition hover:border-[#0F52BA] hover:bg-[#f7faff] ${
+                  subiendoPromoImagen ? 'pointer-events-none opacity-60' : ''
+                }`}
+              >
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={subiendoPromoImagen}
+                  onChange={handleSubirImagenPromo}
+                  className="sr-only"
+                />
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#0F52BA] shadow-sm">
+                  <ImagePlus className="h-5 w-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-slate-800">
+                    {subiendoPromoImagen ? 'Subiendo imagen⬦' : 'Seleccionar imagen'}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    Formato apaisado recomendado para el carrusel
+                  </span>
+                </span>
+              </label>
+              <label
+                htmlFor="promo-image-url"
+                className="mt-3 block text-xs font-semibold text-slate-700"
+              >
+                O peg una URL de imagen
               </label>
               <input
-                type="file"
-                accept="image/*"
-                onChange={handleSubirImagenPromo}
-                className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:font-semibold file:text-slate-700"
-              />
-              <input
-                type="text"
+                id="promo-image-url"
+                type="url"
+                required
                 value={promoImagenUrl}
-                onChange={(e) => setPromoImagenUrl(e.target.value)}
-                placeholder="O pegá una URL de imagen"
+                onChange={(e) => {
+                  setPromoImagenUrl(e.target.value);
+                  setPromoImagenLocal(null);
+                  setErrorVistaPreviaPromo(false);
+                  setErrorMsg(null);
+                  setStatusMsg(null);
+                }}
+                disabled={subiendoPromoImagen}
+                placeholder="https://..."
                 className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
               />
+              <div className="relative mt-3 aspect-[16/7] overflow-hidden rounded-xl bg-[#10213a]">
+                {(promoImagenLocal || promoImagenUrl.trim()) && !errorVistaPreviaPromo ? (
+                  <img
+                    src={promoImagenLocal || promoImagenUrl.trim()}
+                    alt={promoTitulo.trim() || 'Vista previa de promocin'}
+                    onError={() => setErrorVistaPreviaPromo(true)}
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-300">
+                    <ImagePlus className="h-8 w-8" />
+                    <span className="text-xs">
+                      {errorVistaPreviaPromo
+                        ? 'No se pudo cargar la vista previa'
+                        : 'La vista previa aparecer ac'}
+                    </span>
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-r from-[#10213a] via-[#10213a]/80 to-[#10213a]/15" />
+                <div className="relative flex h-full flex-col justify-center p-4 text-white">
+                  <span className="mb-2 inline-flex w-fit rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
+                    Promocin
+                  </span>
+                  <p className="line-clamp-2 text-sm font-extrabold">
+                    {promoTitulo.trim() || 'Ttulo de la promocin'}
+                  </p>
+                  {promoSubtitulo.trim() && (
+                    <p className="mt-1 line-clamp-1 text-xs text-slate-200">
+                      {promoSubtitulo}
+                    </p>
+                  )}
+                </div>
+                {(promoImagenLocal || promoImagenUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromoImagenUrl('');
+                      setPromoImagenLocal(null);
+                      setErrorVistaPreviaPromo(false);
+                      setErrorMsg(null);
+                      setStatusMsg(null);
+                    }}
+                    aria-label="Quitar imagen de promocin"
+                    disabled={subiendoPromoImagen}
+                    className="absolute right-2 top-2 z-10 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
+              <div className="mt-3 space-y-2">
+                <p className="text-xs font-semibold text-slate-700">
+                  Fotos adicionales ({promoImagenesAdicionales.length}/2)
+                </p>
+                {promoImagenesAdicionales.map((url, indice) => (
+                  <div
+                    key={url}
+                    className="flex items-center gap-2 rounded-lg border border-slate-200 p-2"
+                  >
+                    <img
+                      src={url}
+                      alt={`Foto adicional ${indice + 1} de ${promoTitulo || 'la promocin'}`}
+                      className="h-12 w-16 shrink-0 rounded-md object-cover"
+                    />
+                    <p className="min-w-0 flex-1 truncate text-xs text-slate-600">{url}</p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPromoImagenesAdicionales((actuales) =>
+                          actuales.filter((imagen) => imagen !== url)
+                        )
+                      }
+                      aria-label={`Quitar foto adicional ${indice + 1}`}
+                      className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={nuevaPromoImagenUrl}
+                    onChange={(e) => setNuevaPromoImagenUrl(e.target.value)}
+                    disabled={promoImagenesAdicionales.length >= 2}
+                    placeholder="Peg la URL de otra imagen"
+                    className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs disabled:bg-slate-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={agregarImagenUrlPromo}
+                    disabled={promoImagenesAdicionales.length >= 2}
+                    className="rounded-xl border border-[#c5d8f3] px-3 py-2 text-xs font-bold text-[#0F52BA] hover:bg-[#f3f7fd] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Agregar
+                  </button>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Una imagen principal y hasta 2 adicionales. Pods cambiar el orden editando la promocin.
+                </p>
+              </div>
             </div>
+
+            <fieldset className="rounded-xl border border-slate-200 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <legend className="text-xs font-semibold text-slate-700">
+                  Mostrar en sucursales *
+                </legend>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPromoSucursalesSel(
+                      todasSucursalesPromoSeleccionadas
+                        ? []
+                        : sucursales.map((sucursal) => sucursal.id)
+                    )
+                  }
+                  className="text-xs font-semibold text-[#0F52BA] hover:underline"
+                >
+                  {todasSucursalesPromoSeleccionadas ? 'Desmarcar todas' : 'Marcar todas'}
+                </button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {sucursales.map((sucursal) => (
+                  <label
+                    key={sucursal.id}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-[#f3f7fd]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={sucursalesPromoSeleccionadas.includes(sucursal.id)}
+                      onChange={(e) =>
+                        cambiarSucursalPromo(sucursal.id, e.target.checked)
+                      }
+                      className="h-4 w-4 accent-[#0F52BA]"
+                    />
+                    {sucursal.nombre}
+                  </label>
+                ))}
+              </div>
+              {sucursales.length === 0 && (
+                <p className="text-xs text-slate-500">
+                  No hay sucursales activas para seleccionar.
+                </p>
+              )}
+            </fieldset>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -919,10 +1487,12 @@ export function AdminPage() {
 
             <button
               type="submit"
-              disabled={guardandoPromo}
-              className="w-full rounded-xl bg-[#7A9E1D] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#658415] cursor-pointer"
+              disabled={guardandoPromo || subiendoPromoImagen}
+              className="w-full rounded-xl bg-[#7A9E1D] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#658415] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {guardandoPromo ? 'Publicando...' : 'Publicar en carrusel'}
+              {guardandoPromo
+                ? promoEditId ? 'Guardando...' : 'Publicando...'
+                : promoEditId ? 'Guardar cambios' : 'Publicar en carrusel'}
             </button>
           </form>
 
@@ -944,14 +1514,24 @@ export function AdminPage() {
                       <p className="text-xs text-slate-500 mt-0.5">{pr.subtitulo}</p>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleEliminarPromo(pr.id)}
-                    aria-label="Eliminar promoción"
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => editarPromo(pr)}
+                      aria-label="Editar promocin"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0F52BA] cursor-pointer"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEliminarPromo(pr.id)}
+                      aria-label="Eliminar promocin"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -967,7 +1547,7 @@ export function AdminPage() {
               Importar lista para actualizar precios y sumar productos nuevos
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              Subí un archivo Excel (`.xlsx`, `.xls`), `.csv` o `.pdf`. Columnas esperadas:
+              Sub un archivo Excel (`.xlsx`, `.xls`), `.csv` o `.pdf`. Columnas esperadas:
               <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">codigo</code>,
               <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">nombre</code>,
               <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">precio</code>
@@ -995,7 +1575,7 @@ export function AdminPage() {
                   disabled={importando}
                   className="rounded-xl bg-[#7A9E1D] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#658415] cursor-pointer"
                 >
-                  {importando ? 'Aplicando...' : 'Aplicar actualización en Supabase'}
+                  {importando ? 'Aplicando...' : 'Aplicar actualizacin en Supabase'}
                 </button>
               </div>
 
@@ -1003,7 +1583,7 @@ export function AdminPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-3 py-2">Código</th>
+                      <th className="px-3 py-2">Cdigo</th>
                       <th className="px-3 py-2">Nombre</th>
                       <th className="px-3 py-2">Precio</th>
                     </tr>
@@ -1023,6 +1603,207 @@ export function AdminPage() {
           )}
         </div>
       )}
+
+      {/* TAB 4: USUARIOS E HISTORIAL */}
+      {tab === 'usuarios' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-extrabold text-[#0B132B]">
+                Usuarios registrados ({usuarios.length})
+              </h2>
+              <button
+                type="button"
+                onClick={cargarUsuarios}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Recargar
+              </button>
+            </div>
+
+            <input
+              type="search"
+              value={filtroUsuarios}
+              onChange={(event) => setFiltroUsuarios(event.target.value)}
+              placeholder="Buscar por nombre, telefono o ID"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+
+            {loadingUsuarios ? (
+              <p className="text-sm text-slate-500">Cargando usuarios...</p>
+            ) : usuariosFiltrados.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+                No hay usuarios para mostrar con ese filtro.
+              </p>
+            ) : (
+              <div className="max-h-[560px] space-y-2 overflow-y-auto">
+                {usuariosFiltrados.map((usuario) => {
+                  const seleccionado = usuario.user_id === usuarioSeleccionadoId;
+                  return (
+                    <button
+                      key={usuario.user_id}
+                      type="button"
+                      onClick={() => {
+                        setUsuarioSeleccionadoId(usuario.user_id);
+                        setPedidoExpandidoId(null);
+                      }}
+                      className={`w-full rounded-xl border p-3 text-left transition ${
+                        seleccionado
+                          ? 'border-[#0F52BA] bg-[#eaf2ff]'
+                          : 'border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <p className="truncate text-sm font-bold text-slate-900">
+                        {usuario.nombre || 'Sin nombre'}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-slate-600">
+                        {usuario.telefono || 'Sin telefono cargado'}
+                      </p>
+                      <p className="mt-1 truncate font-mono text-[11px] text-slate-500">
+                        {usuario.user_id}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
+            <div className="flex items-center gap-2">
+              <ClipboardList className="h-5 w-5 text-[#0F52BA]" />
+              <h2 className="text-base font-extrabold text-[#0B132B]">
+                Historial de pedidos del usuario
+              </h2>
+            </div>
+
+            {!usuarioSeleccionado ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+                Selecciona un usuario para ver sus pedidos.
+              </p>
+            ) : (
+              <>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-sm font-bold text-slate-900">
+                    {usuarioSeleccionado.nombre || 'Sin nombre'}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {usuarioSeleccionado.telefono || 'Sin telefono'}
+                  </p>
+                  <p className="mt-1 break-all font-mono text-xs text-slate-500">
+                    {usuarioSeleccionado.user_id}
+                  </p>
+                </div>
+
+                {loadingPedidosUsuario ? (
+                  <p className="text-sm text-slate-500">Cargando historial...</p>
+                ) : pedidosUsuarioSel.length === 0 ? (
+                  <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+                    Este usuario todavia no tiene pedidos registrados.
+                  </p>
+                ) : (
+                  <div className="max-h-[560px] space-y-3 overflow-y-auto pr-1">
+                    {pedidosUsuarioSel.map((pedido) => {
+                      const detalleAbierto = pedidoExpandidoId === pedido.id;
+                      const esEnvio = pedido.tipo_entrega.toLowerCase() === 'envio';
+
+                      return (
+                        <article key={pedido.id} className="rounded-xl border border-slate-200 p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-sm font-extrabold text-[#0F52BA]">
+                              #{pedido.id.slice(0, 8)}
+                            </span>
+                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                              {pedido.estado}
+                            </span>
+                          </div>
+
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                            <span>{new Date(pedido.created_at).toLocaleString('es-AR')}</span>
+                            <span className="rounded-full bg-[#eaf2ff] px-2.5 py-1 text-[11px] font-semibold text-[#0F52BA]">
+                              {esEnvio ? 'Envio a domicilio' : 'Retiro en sucursal'}
+                            </span>
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+                            <p className="text-sm font-bold text-slate-800">
+                              Total estimado: {formatearPesos(pedido.total_estimado)}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPedidoExpandidoId((actual) =>
+                                  actual === pedido.id ? null : pedido.id
+                                )
+                              }
+                              className="rounded-lg border border-[#bfd4f3] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F52BA] transition hover:bg-[#eef5ff]"
+                            >
+                              {detalleAbierto ? 'Ocultar detalle' : 'Ver pedido'}
+                            </button>
+                          </div>
+
+                          {detalleAbierto && (
+                            <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                              <div className="grid grid-cols-1 gap-2 text-xs text-slate-700 sm:grid-cols-2">
+                                <p>
+                                  <span className="font-semibold text-slate-900">Cliente:</span>{" "}
+                                  {pedido.cliente_nombre || 'Sin nombre'}
+                                </p>
+                                <p>
+                                  <span className="font-semibold text-slate-900">Telefono:</span>{" "}
+                                  {pedido.cliente_telefono || 'Sin telefono'}
+                                </p>
+                                <p>
+                                  <span className="font-semibold text-slate-900">Entrega:</span>{" "}
+                                  {esEnvio ? 'Envio a domicilio' : 'Retiro en sucursal'}
+                                </p>
+                                <p>
+                                  <span className="font-semibold text-slate-900">Sucursal:</span>{" "}
+                                  {obtenerNombreSucursal(pedido.sucursal_id)}
+                                </p>
+                              </div>
+
+                              <div className="rounded-lg bg-white p-2.5 text-xs text-slate-700">
+                                <span className="font-semibold text-slate-900">Direccion de entrega:</span>{" "}
+                                {esEnvio
+                                  ? pedido.direccion_envio || 'No informada'
+                                  : 'Retira en sucursal'}
+                              </div>
+
+                              <div className="rounded-lg bg-white p-2.5 text-xs text-slate-700">
+                                <span className="font-semibold text-slate-900">Notas:</span>{" "}
+                                {pedido.notas?.trim() ? pedido.notas : 'Sin observaciones'}
+                              </div>
+
+                              <ul className="space-y-1.5 border-t border-slate-200 pt-3 text-sm text-slate-700">
+                                {pedido.items.map((item) => (
+                                  <li key={item.id} className="flex items-center justify-between gap-2">
+                                    <span className="truncate">
+                                      {item.cantidad}x {item.nombre_producto}
+                                    </span>
+                                    <span className="shrink-0 font-semibold">
+                                      {formatearPesos(item.precio_unitario * item.cantidad)}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </main>
   );
 }
+
+
+
+
+
