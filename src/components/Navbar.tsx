@@ -26,9 +26,24 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
   const accountMenuRef = useRef<HTMLDetailsElement>(null);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const parteLocalCorreo = user?.email?.split('@')[0]?.toLowerCase();
+  const nombreMetadata =
+    typeof user?.user_metadata?.nombre === 'string'
+      ? user.user_metadata.nombre.trim()
+      : '';
+  const apellidoMetadata =
+    typeof user?.user_metadata?.apellido === 'string'
+      ? user.user_metadata.apellido.trim()
+      : '';
+  const nombreCompletoMetadata =
+    (typeof user?.user_metadata?.nombre_completo === 'string' &&
+      user.user_metadata.nombre_completo.trim()) ||
+    (typeof user?.user_metadata?.full_name === 'string' &&
+      user.user_metadata.full_name.trim()) ||
+    [nombreMetadata, apellidoMetadata].filter(Boolean).join(' ');
   const nombresDisponibles = [
     perfil?.nombre,
-    typeof user?.user_metadata?.nombre === 'string' ? user.user_metadata.nombre : null,
+    nombreCompletoMetadata,
+    nombreMetadata,
   ].filter((nombre): nombre is string => {
     if (!nombre) return false;
     const nombreNormalizado = nombre.trim().toLowerCase();
@@ -38,7 +53,10 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
       nombreNormalizado !== parteLocalCorreo
     );
   });
-  const nombreUsuario = nombresDisponibles[0]?.trim() || 'Mi cuenta';
+  const nombreUsuario =
+    nombresDisponibles.find((nombre) => nombre.trim().split(/\s+/).length > 1)?.trim() ||
+    nombresDisponibles[0]?.trim() ||
+    'Mi cuenta';
   const avatarUrl =
     typeof user?.user_metadata?.avatar_url === 'string'
       ? user.user_metadata.avatar_url
@@ -70,9 +88,9 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
         </span>
       </div>
 
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5 lg:px-6">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 lg:px-6">
         {/* Marca + navegación */}
-        <div className="flex min-w-0 items-center gap-8">
+        <div className="flex min-w-0 items-center gap-3 xl:gap-8">
           <button
             type="button"
             onClick={() => onNavigate('home')}
@@ -89,7 +107,7 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
             </div>
           </button>
 
-          <nav className="hidden items-center gap-2 md:flex">
+          <nav className="hidden items-center gap-2 xl:flex">
             <button
               type="button"
               onClick={() => onNavigate('home')}
@@ -118,7 +136,7 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
 
         {/* Selector de sucursal + acciones */}
         <div className="flex max-w-full items-center gap-1.5 sm:gap-3">
-          <div className="hidden sm:block">
+          <div className="hidden lg:block">
             <SucursalSelector />
           </div>
 
@@ -132,7 +150,7 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
                     <User className="h-4 w-4" />
                   )}
                 </span>
-                <span className="hidden max-w-[76px] break-words text-[11px] leading-3 sm:line-clamp-2 sm:text-xs">
+                <span className="hidden min-w-0 max-w-[76px] truncate whitespace-nowrap text-[11px] leading-3 sm:block sm:text-xs">
                   {nombreUsuario}
                 </span>
                 <ChevronDown className="hidden h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180 sm:block" />
@@ -214,12 +232,12 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-7xl px-4 pb-3 sm:hidden">
+      <div className="mx-auto w-full max-w-7xl px-4 pb-3 lg:hidden">
         <SucursalSelector mobile />
       </div>
 
       {/* Navegación móvil */}
-      <nav className="flex gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-2 md:hidden">
+      <nav className="flex gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-2 xl:hidden">
         <button
           type="button"
           onClick={() => onNavigate('home')}

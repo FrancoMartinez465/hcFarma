@@ -60,7 +60,7 @@ export function HomePage() {
     let mounted = true;
 
     async function cargarBase() {
-      const [{ data: cats }, { data: prods }, { data: fotos }] = await Promise.all([
+      const [{ data: cats }, { data: prods }] = await Promise.all([
         supabase
           .from('categorias')
           .select('*')
@@ -70,24 +70,11 @@ export function HomePage() {
           .from('productos_publicos')
           .select('*')
           .order('nombre', { ascending: true }),
-        supabase
-          .from('productos_imagenes_publicas')
-          .select('id, imagenes_urls'),
       ]);
 
       if (!mounted) return;
       if (cats) setCategorias(cats as Categoria[]);
-      if (prods) {
-        const imagenesPorProducto = new Map(
-          (fotos ?? []).map((fila) => [fila.id, fila.imagenes_urls ?? []])
-        );
-        setProductos(
-          (prods as ProductoPublico[]).map((producto) => ({
-            ...producto,
-            imagenes_urls: imagenesPorProducto.get(producto.id) ?? [],
-          }))
-        );
-      }
+      if (prods) setProductos(prods as ProductoPublico[]);
       setLoadingCatalogo(false);
     }
 

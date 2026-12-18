@@ -20,6 +20,7 @@ interface LoginPageProps {
 export function LoginPage({ onSuccess }: LoginPageProps) {
   const [modoRegistro, setModoRegistro] = useState(false);
   const [nombre, setNombre] = useState('');
+  const [apellido, setApellido] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmarPassword, setConfirmarPassword] = useState('');
@@ -40,16 +41,25 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
       setErrorMsg('Las contraseñas no coinciden.');
       return;
     }
+    if (modoRegistro && (!nombre.trim() || !apellido.trim())) {
+      setErrorMsg('Ingresá tu nombre y apellido.');
+      return;
+    }
 
     setCargando(true);
 
     try {
       if (modoRegistro) {
+        const nombreCompleto = `${nombre.trim()} ${apellido.trim()}`;
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
-            data: { nombre: nombre.trim() || 'Cliente' },
+            data: {
+              nombre: nombre.trim(),
+              apellido: apellido.trim(),
+              nombre_completo: nombreCompleto,
+            },
           },
         });
         if (error) {
@@ -62,7 +72,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           await supabase.from('perfiles').upsert(
             {
               user_id: data.user.id,
-              nombre: nombre.trim() || email.split('@')[0],
+              nombre: nombreCompleto,
             },
             { onConflict: 'user_id' }
           );
@@ -324,7 +334,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 <>
                   <div>
                     <label htmlFor="login-name" className="mb-1.5 block text-sm font-bold text-slate-700">
-                      Nombre y apellido
+                      Nombre
                     </label>
                     <input
                       id="login-name"
@@ -333,11 +343,25 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       required
                       value={nombre}
                       onChange={(e) => setNombre(e.target.value)}
-                      placeholder="Tu nombre completo"
+                      placeholder="Franco"
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
                     />
                   </div>
-
+                  <div>
+                    <label htmlFor="login-surname" className="mb-1.5 block text-sm font-bold text-slate-700">
+                      Apellido
+                    </label>
+                    <input
+                      id="login-surname"
+                      type="text"
+                      autoComplete="family-name"
+                      required
+                      value={apellido}
+                      onChange={(e) => setApellido(e.target.value)}
+                      placeholder="Martinez"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                    />
+                  </div>
                 </>
               )}
 

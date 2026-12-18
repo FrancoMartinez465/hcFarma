@@ -45,6 +45,29 @@ export interface ProductoAdmin extends ProductoPublico {
   created_at: string;
 }
 
+export interface SucursalProductoDetalle {
+  sucursal_id: string;
+  sucursal_nombre: string;
+  direccion: string;
+  horarios: string | null;
+  stock: number | null;
+  disponible: boolean;
+}
+
+export interface ProductoDetalleRpc {
+  id: string;
+  nombre: string;
+  marca: string | null;
+  descripcion: string | null;
+  precio: number;
+  precio_oferta: number | null;
+  requiere_receta: boolean;
+  categoria_nombre: string | null;
+  categoria_slug: string | null;
+  fotos: string[] | null;
+  sucursales: SucursalProductoDetalle[] | null;
+}
+
 export interface Promocion {
   id: string;
   titulo: string;

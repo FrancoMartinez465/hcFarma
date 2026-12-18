@@ -43,7 +43,7 @@ export function SucursalSelector({ mobile = false }: SucursalSelectorProps) {
         className={
           mobile
             ? 'flex w-full cursor-pointer list-none items-center gap-3 rounded-2xl border border-[#d7e5f7] bg-[#f3f7fd] p-3 text-left shadow-sm transition hover:border-[#b8cfee] [&::-webkit-details-marker]:hidden'
-            : 'flex cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-base shadow-xs transition hover:border-[#c5d8f3] [&::-webkit-details-marker]:hidden'
+            : 'flex max-w-[280px] cursor-pointer list-none items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-base shadow-xs transition hover:border-[#c5d8f3] [&::-webkit-details-marker]:hidden'
         }
       >
         <span
@@ -76,7 +76,7 @@ export function SucursalSelector({ mobile = false }: SucursalSelectorProps) {
           </span>
         ) : (
           <>
-            <span className="block truncate text-base font-bold text-[#17243b]">
+            <span className="block min-w-0 max-w-[140px] truncate text-base font-bold text-[#17243b]">
               {sucursalActiva.nombre}
             </span>
             <span

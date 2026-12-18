@@ -232,6 +232,9 @@ export function AdminPage() {
       if (ofertaNum !== null && (Number.isNaN(ofertaNum) || ofertaNum < 0)) {
         throw new Error('Ingresá un precio de oferta válido.');
       }
+      if (imagenesAdicionales.length > 2) {
+        throw new Error('Un producto puede tener como máximo 3 fotos en total.');
+      }
 
       const payload = {
         codigo: codigo.trim(),

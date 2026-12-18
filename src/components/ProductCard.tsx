@@ -175,7 +175,6 @@ export function ProductCard({
           producto={producto}
           nombreCategoria={nombreCategoria}
           nombreSucursal={nombreSucursal}
-          disponibleEnSucursal={disponibleEnSucursal}
           onClose={() => setDetalleAbierto(false)}
         />
       )}
