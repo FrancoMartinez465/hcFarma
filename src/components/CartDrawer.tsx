@@ -8,6 +8,7 @@ import {
   MessageCircle,
   ShieldAlert,
   LogIn,
+  ShoppingBag,
 } from 'lucide-react';
 import { MAX_POR_PRODUCTO, getPrecioEfectivo, useCart } from '../context/CartContext';
 import { useSucursal } from '../context/SucursalContext';
@@ -205,11 +206,11 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
     <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-2xs">
       <div className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl">
         {/* Cabecera */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="flex items-center justify-between bg-[#0B3F8E] px-4 py-3 md:border-b md:border-slate-200 md:bg-transparent md:px-5 md:py-4">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Tu solicitud</h2>
+            <h2 className="text-lg font-bold text-white md:text-xl md:text-slate-900">Tu solicitud</h2>
             {sucursalActiva && (
-              <p className="text-base font-medium text-[#55731b]">
+              <p className="text-sm font-medium text-blue-100 md:text-base md:text-[#55731b]">
                 Sucursal: {sucursalActiva.nombre}
               </p>
             )}
@@ -218,14 +219,14 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
             type="button"
             onClick={closeCart}
             aria-label="Cerrar carrito"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 cursor-pointer"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-white md:h-auto md:w-auto md:p-1.5 md:text-slate-500 md:hover:bg-slate-100"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Contenido */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 md:px-5 space-y-5">
           {/* Aviso de solicitud asistida por WhatsApp */}
           <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
@@ -246,9 +247,16 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
               {items.map((item) => {
                 const unitario = getPrecioEfectivo(item.producto);
                 return (
-                  <li key={item.producto.id} className="py-3 flex items-center justify-between gap-3">
+                  <li key={item.producto.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 md:flex-nowrap">
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white md:hidden">
+                      {item.producto.imagen_url ? (
+                        <img src={item.producto.imagen_url} alt="" className="h-full w-full object-contain p-1" />
+                      ) : (
+                        <ShoppingBag className="h-6 w-6 text-slate-300" />
+                      )}
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-base font-semibold text-slate-900">
+                      <p className="line-clamp-2 text-sm font-semibold text-slate-900 md:line-clamp-none md:truncate md:text-base">
                         {item.producto.nombre}
                       </p>
                       <p className="mt-1 text-sm text-slate-600">
@@ -259,11 +267,12 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex w-full items-center justify-end gap-1.5 md:w-auto">
                       <button
                         type="button"
                         onClick={() => updateQty(item.producto.id, item.cantidad - 1)}
-                        className="rounded-md border border-slate-200 p-1 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        aria-label="Restar unidad"
+                        className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 md:h-auto md:w-auto md:p-1 hover:bg-slate-50 cursor-pointer"
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
@@ -279,7 +288,8 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                           )
                         }
                         disabled={item.cantidad >= MAX_POR_PRODUCTO}
-                        className="rounded-md border border-slate-200 p-1 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                        aria-label="Sumar unidad"
+                        className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 md:h-auto md:w-auto md:p-1 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -287,7 +297,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                         type="button"
                         onClick={() => removeItem(item.producto.id)}
                         aria-label="Quitar producto"
-                        className="ml-1 rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        className="ml-1 flex h-10 w-10 items-center justify-center rounded-md text-slate-500 md:h-auto md:w-auto md:p-1 md:text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -419,7 +429,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
 
         {/* Footer con subtotal y botón WhatsApp */}
         {items.length > 0 && (
-          <div className="border-t border-slate-200 bg-slate-50 px-5 py-4 space-y-3">
+          <div className="border-t border-slate-200 space-y-3 bg-slate-50 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 md:px-5 md:py-4">
             <div className="flex items-center justify-between text-base">
               <span className="font-medium text-slate-600">Total estimado</span>
               <span className="text-lg font-extrabold text-slate-900">
@@ -431,10 +441,12 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
               type="submit"
               form="form-solicitud-wsp"
               disabled={enviando}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#0B3F8E] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#A3D14B] px-4 py-3 text-base font-bold text-[#14233b] transition active:bg-[#8fbd38] md:rounded-xl md:bg-[#0F52BA] md:text-white md:shadow-sm md:hover:bg-[#0B3F8E] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <MessageCircle className="h-5 w-5" />
-              {enviando ? 'Registrando...' : 'Solicitar por WhatsApp'}
+              <span className="max-md:font-bold">
+                {enviando ? 'Registrando...' : 'Solicitar por WhatsApp'}
+              </span>
             </button>
           </div>
         )}

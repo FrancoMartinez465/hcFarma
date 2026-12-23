@@ -298,7 +298,7 @@ export function MiCuentaPage() {
     sucursales.find((s) => s.id === id)?.nombre ?? 'Sucursal';
 
   return (
-    <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-12 lg:gap-8">
+    <main className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-6 md:gap-6 md:px-6 md:py-12 lg:grid-cols-12 lg:gap-8">
       <header className="flex flex-wrap items-center gap-5 lg:col-span-12">
         <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-[#eaf2ff] text-[#0F52BA] shadow-md ring-1 ring-slate-200">
           {avatarUrl ? (
@@ -308,7 +308,7 @@ export function MiCuentaPage() {
           )}
         </div>
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#17243b] md:text-4xl">
             Mi cuenta
           </h1>
           <p className="mt-1 text-base leading-relaxed text-slate-600">

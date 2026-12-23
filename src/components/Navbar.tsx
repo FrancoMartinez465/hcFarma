@@ -79,7 +79,12 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-      <div className="border-b border-[#dbe8f8] bg-[#eef5ff] px-4 py-2 text-center text-sm font-medium text-[#294b78]">
+      {/* Franja superior en celulares: sucursal elegida y si está abierta */}
+      <div className="min-h-10 bg-[#0B3F8E] text-white md:hidden">
+        <SucursalSelector variante="franja" />
+      </div>
+
+      <div className="hidden border-b border-[#dbe8f8] bg-[#eef5ff] px-4 py-2 text-center text-sm font-medium text-[#294b78] md:block">
         <span className="inline-flex items-center gap-2">
           <MapPin className="h-4 w-4 text-[#0F52BA]" />
           <span>Tres sucursales en Córdoba Capital</span>
@@ -88,7 +93,7 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
         </span>
       </div>
 
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 lg:px-6">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 md:py-3.5 lg:px-6">
         {/* Marca + navegación */}
         <div className="flex min-w-0 items-center gap-3 xl:gap-8">
           <button
@@ -96,14 +101,14 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
             onClick={() => onNavigate('home')}
             className="group flex shrink-0 items-center gap-3 text-left"
           >
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0F52BA] text-lg font-black text-white shadow-sm transition group-hover:bg-[#0B3F8E]">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F52BA] text-base md:h-12 md:w-12 md:rounded-2xl md:text-lg font-black text-white shadow-sm transition group-hover:bg-[#0B3F8E]">
               HC
             </span>
             <div>
-              <span className="block text-xl font-extrabold leading-tight tracking-tight text-[#14233b] transition group-hover:text-[#0F52BA]">
+              <span className="block text-lg font-extrabold leading-tight md:text-xl tracking-tight text-[#14233b] transition group-hover:text-[#0F52BA]">
                 HC Farma
               </span>
-              <span className="block text-sm font-medium text-slate-500">Farmacias en Córdoba</span>
+              <span className="block text-xs font-medium text-slate-500 md:text-sm">Farmacias en Córdoba</span>
             </div>
           </button>
 
@@ -206,12 +211,12 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
               type="button"
               onClick={() => onNavigate('login')}
               aria-label="Ingresar"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#24344c] transition hover:border-[#0F52BA] hover:text-[#0F52BA] sm:h-11 sm:w-[150px] sm:gap-1 sm:px-2"
+              className="hidden h-11 w-[150px] items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-sm font-semibold text-[#24344c] transition hover:border-[#0F52BA] hover:text-[#0F52BA] md:flex"
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#eaf2ff] text-[#0F52BA]">
                 <User className="h-4 w-4" />
               </span>
-              <span className="hidden sm:inline">Ingresar</span>
+              <span>Ingresar</span>
             </button>
           )}
 
@@ -219,10 +224,10 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
             type="button"
             onClick={openCart}
             aria-label={`Carrito${totalItems > 0 ? `, ${totalItems} productos` : ''}`}
-            className="relative flex items-center gap-2 rounded-xl bg-[#0F52BA] px-3 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0B3F8E] sm:px-4"
+            className="relative hidden items-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0B3F8E] md:flex"
           >
             <ShoppingCart className="h-4 w-4" />
-            <span className="hidden sm:inline">Carrito</span>
+            <span>Carrito</span>
             {totalItems > 0 && (
               <span className="rounded-full bg-white px-2 py-0.5 text-xs font-extrabold text-[#0F52BA]">
                 {totalItems}
@@ -232,12 +237,12 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-7xl px-4 pb-3 lg:hidden">
-        <SucursalSelector mobile />
+      <div className="mx-auto w-full max-w-7xl px-4 pb-3 max-md:hidden lg:hidden">
+        <SucursalSelector variante="tarjeta" />
       </div>
 
-      {/* Navegación móvil */}
-      <nav className="flex gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-2 xl:hidden">
+      {/* Navegación en tablets; en celulares se usa MobileTabBar */}
+      <nav className="hidden gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-2 md:flex xl:hidden">
         <button
           type="button"
           onClick={() => onNavigate('home')}

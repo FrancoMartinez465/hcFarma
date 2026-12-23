@@ -33,6 +33,9 @@ export function ProductCard({
     producto.precio_oferta < producto.precio;
 
   const precioEfectivo = getPrecioEfectivo(producto);
+  const porcentajeDescuento = tieneOferta
+    ? Math.round((1 - precioEfectivo / producto.precio) * 100)
+    : 0;
 
   const handleAdd = () => {
     if (!user) {
@@ -50,10 +53,17 @@ export function ProductCard({
 
   return (
     <>
-      <article className="group flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#b8d2f3] hover:shadow-lg sm:p-5">
-      <div>
+      <article className="group flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 transition duration-200 md:rounded-2xl md:border-slate-200/90 md:p-5 md:shadow-sm md:hover:-translate-y-0.5 md:hover:border-[#b8d2f3] md:hover:shadow-lg">
+      <div className="relative">
+        {/* En celulares toda la parte superior de la tarjeta abre el detalle */}
+        <button
+          type="button"
+          onClick={() => setDetalleAbierto(true)}
+          aria-label={`Ver detalle de ${producto.nombre}`}
+          className="absolute inset-0 z-10 rounded-lg md:hidden"
+        />
         {/* Imagen */}
-        <div className="relative mb-4 flex aspect-[4/5] max-h-[220px] w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-[#f3f8ff] to-[#edf3fb] md:aspect-[9/16] md:max-h-[260px]">
+        <div className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg md:mb-4 md:rounded-xl md:bg-gradient-to-b md:from-[#f3f8ff] md:to-[#edf3fb] md:aspect-[9/16] md:max-h-[260px]">
           {producto.imagen_url ? (
             <img
               src={producto.imagen_url}
@@ -66,13 +76,16 @@ export function ProductCard({
           )}
 
           {tieneOferta && (
-            <span className="absolute left-3 top-3 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
-              OFERTA
+            <span className="absolute left-0 top-0 rounded-md bg-[#c8232c] px-2 py-1 text-xs font-bold text-white md:left-3 md:top-3 md:rounded-lg md:bg-red-600 md:px-2.5 md:shadow-sm">
+              <span className="md:hidden">
+                {porcentajeDescuento > 0 ? `${porcentajeDescuento}% OFF` : 'OFERTA'}
+              </span>
+              <span className="hidden md:inline">OFERTA</span>
             </span>
           )}
 
           {producto.requiere_receta && (
-            <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
+            <span className="absolute bottom-0 right-0 inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 md:bottom-auto md:right-3 md:top-3 md:rounded-lg md:px-2.5 py-1 text-xs font-semibold text-amber-900">
               <FileCheck2 className="h-3.5 w-3.5" />
               Receta
             </span>
@@ -80,16 +93,19 @@ export function ProductCard({
         </div>
 
         {/* Marca y nombre */}
+        <p className="truncate text-xs text-slate-500 md:hidden">
+          {producto.marca || nombreCategoria}
+        </p>
         {producto.marca && (
-          <p className="text-sm font-bold uppercase tracking-wide text-[#537510]">
+          <p className="hidden text-sm font-bold uppercase tracking-wide text-[#537510] md:block">
             {producto.marca}
           </p>
         )}
-        <h3 className="mt-1 line-clamp-2 text-[15px] font-bold leading-snug text-[#17243b] sm:text-lg">
+        <h3 className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug text-[#17243b] md:mt-1 md:text-lg md:font-bold">
           {producto.nombre}
         </h3>
         {producto.descripcion && (
-          <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-slate-600">
+          <p className="mt-1.5 hidden text-sm leading-relaxed text-slate-600 md:line-clamp-2">
             {producto.descripcion}
           </p>
         )}
@@ -97,7 +113,7 @@ export function ProductCard({
           type="button"
           onClick={() => setDetalleAbierto(true)}
           aria-label={`Ver detalle de ${producto.nombre}`}
-          className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#c5d8f3] bg-[#f7faff] px-3 py-2 text-sm font-bold text-[#0F52BA] transition hover:border-[#0F52BA] hover:bg-[#eaf2ff]"
+          className="mt-3 hidden min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#c5d8f3] bg-[#f7faff] px-3 py-2 text-sm font-bold text-[#0F52BA] transition hover:border-[#0F52BA] hover:bg-[#eaf2ff] md:inline-flex"
         >
           <Eye className="h-4 w-4 shrink-0" />
           Ver detalle
@@ -105,42 +121,45 @@ export function ProductCard({
       </div>
 
       {/* Precio rebajado en rojo arriba + precio anterior tachado en gris */}
-      <div className="mt-5 border-t border-slate-100 pt-4">
+      <div className="mt-2 border-slate-100 md:mt-5 md:border-t md:pt-4">
         {tieneOferta ? (
-          <div className="mb-3">
-            <div className="text-xl font-extrabold leading-tight text-red-600 sm:text-2xl">
+          <div className="mb-3 flex flex-col-reverse md:block">
+            <div className="text-xl font-extrabold leading-tight text-[#17243b] md:text-2xl md:text-red-600">
               {formatearPesos(precioEfectivo)}
             </div>
-            <div className="mt-0.5 text-sm font-medium text-gray-400 line-through">
+            <div className="text-sm font-medium text-slate-500 line-through md:mt-0.5 md:text-gray-400">
               {formatearPesos(producto.precio)}
             </div>
           </div>
         ) : (
           <div className="mb-3">
-            <div className="text-xl font-extrabold leading-tight text-slate-900 sm:text-2xl">
+            <div className="text-xl font-extrabold leading-tight text-[#17243b] md:text-2xl md:text-slate-900">
               {formatearPesos(producto.precio)}
             </div>
-            <div className="mt-0.5 select-none text-sm text-transparent">-</div>
+            <div className="mt-0.5 hidden select-none text-sm text-transparent md:block">-</div>
           </div>
         )}
 
         {/* Disponibilidad en sucursal y limite de 2 */}
         {!disponibleEnSucursal ? (
-          <div className="rounded-lg bg-slate-100 px-3 py-2.5 text-center text-sm font-medium text-slate-600">
+          <div className="rounded-lg bg-slate-100 px-2 py-2.5 text-center text-xs md:px-3 md:text-sm font-medium text-slate-600">
             Sin stock en {nombreSucursal}
           </div>
         ) : cantidadActual === 0 ? (
           <button
             type="button"
             onClick={handleAdd}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-3 py-2.5 text-base font-bold text-white transition hover:bg-[#0B3F8E]"
+            className="flex w-full items-center justify-center gap-2 min-h-11 rounded-lg bg-[#A3D14B] px-3 py-2 text-sm font-bold text-[#14233b] transition active:bg-[#8fbd38] md:rounded-xl md:bg-[#0F52BA] md:py-2.5 md:text-base md:text-white md:hover:bg-[#0B3F8E]"
           >
-            <Plus className="h-4 w-4" />
-            Agregar al carrito
+            <ShoppingBag className="h-4 w-4 md:hidden" />
+            <Plus className="hidden h-4 w-4 md:block" />
+            <span className="max-md:text-sm max-md:font-bold">
+              Agregar<span className="max-md:sr-only"> al carrito</span>
+            </span>
           </button>
         ) : (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between rounded-xl border border-[#dce9c7] bg-[#f5f9ed] px-2.5 py-2">
+            <div className="flex items-center justify-between rounded-lg border border-[#dce9c7] bg-[#f5f9ed] p-1 md:rounded-xl md:px-2.5 md:py-2">
               <button
                 type="button"
                 onClick={() => updateQty(producto.id, cantidadActual - 1)}
@@ -164,7 +183,7 @@ export function ProductCard({
                 <Plus className="h-3.5 w-3.5" />
               </button>
             </div>
-            <p className="text-xs text-center text-slate-500">
+            <p className="hidden text-center text-xs text-slate-500 md:block">
               Maximo {MAX_POR_PRODUCTO} unidades por producto
             </p>
           </div>

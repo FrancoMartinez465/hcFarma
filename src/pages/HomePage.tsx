@@ -1,8 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, LayoutGrid, ChevronDown, Check } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Search,
+  LayoutGrid,
+  ChevronDown,
+  Check,
+  Droplets,
+  HandHeart,
+  Palette,
+  SprayCan,
+  Tag,
+  type LucideIcon,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useSucursal } from '../context/SucursalContext';
 import { PromoCarousel } from '../components/PromoCarousel';
+import { CategoryCircles, type CirculoCategoria } from '../components/CategoryCircles';
+import { MobileBenefits } from '../components/MobileBenefits';
 import { ProductCard } from '../components/ProductCard';
 import type { Categoria, ProductoPublico } from '../types/database';
 
@@ -12,7 +25,7 @@ interface DisponibilidadMapa {
 
 const SECCIONES_CATALOGO = [
   { value: 'todas', label: 'Todas las secciones' },
-  { value: 'dermocosmetica', label: 'Dermocosmetica' },
+  { value: 'dermocosmetica', label: 'Dermocosmética' },
   { value: 'maquillaje', label: 'Maquillaje' },
   { value: 'fragancia', label: 'Fragancia' },
   { value: 'cuidado-personal', label: 'Cuidado personal' },
@@ -25,6 +38,13 @@ const PALABRAS_SECCION: Record<FiltroSeccion, string[]> = {
   maquillaje: ['maquillaje', 'make up', 'makeup'],
   fragancia: ['fragancia', 'fragancias', 'perfumeria', 'perfume', 'perfumes', 'colonia'],
   'cuidado-personal': ['cuidado personal', 'higiene personal', 'higiene', 'cuidado corporal'],
+};
+
+const ICONOS_SECCION: Record<FiltroSeccion, LucideIcon> = {
+  dermocosmetica: Droplets,
+  maquillaje: Palette,
+  fragancia: SprayCan,
+  'cuidado-personal': HandHeart,
 };
 
 function normalizarCategoria(valor: string): string {
@@ -57,6 +77,7 @@ export function HomePage() {
   const [soloOfertas, setSoloOfertas] = useState(false);
   const [menuSeccionesAbierto, setMenuSeccionesAbierto] = useState(false);
   const menuSeccionesRef = useRef<HTMLDetailsElement>(null);
+  const catalogoRef = useRef<HTMLElement>(null);
 
   const seleccionarSeccion = (seccion: SeccionCatalogo) => {
     setCategoriaSeleccionada(seccion);
@@ -148,25 +169,39 @@ export function HomePage() {
     [categorias]
   );
 
+  const perteneceASeccion = useCallback(
+    (p: ProductoPublico, seccion: FiltroSeccion): boolean => {
+      const categoriaId = p.categoria_id ?? '';
+      if (categoriasPorSeccion[seccion].has(categoriaId)) return true;
+
+      const nombreCategoria = nombreCategoriaPorId.get(categoriaId) ?? '';
+      const textoProducto = normalizarCategoria(
+        `${nombreCategoria} ${p.nombre} ${p.marca ?? ''} ${p.descripcion ?? ''}`
+      );
+      return PALABRAS_SECCION[seccion].some((palabra) =>
+        textoProducto.includes(normalizarCategoria(palabra))
+      );
+    },
+    [categoriasPorSeccion, nombreCategoriaPorId]
+  );
+
+  // Foto representativa de cada sección: la del primer producto que tenga imagen
+  const imagenPorSeccion = useMemo(() => {
+    const imagenes = new Map<SeccionCatalogo, string | null>();
+    for (const { value } of SECCIONES_CATALOGO) {
+      if (value === 'todas') continue;
+      const conFoto = productos.find((p) => p.imagen_url && perteneceASeccion(p, value));
+      imagenes.set(value, conFoto?.imagen_url ?? null);
+    }
+    return imagenes;
+  }, [productos, perteneceASeccion]);
+
   const productosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
 
     return productos.filter((p) => {
-      if (categoriaSeleccionada !== 'todas') {
-        const categoriaId = p.categoria_id ?? '';
-        const coincidePorCategoria = categoriasPorSeccion[categoriaSeleccionada].has(categoriaId);
-
-        if (!coincidePorCategoria) {
-          const nombreCategoria = nombreCategoriaPorId.get(categoriaId) ?? '';
-          const textoProducto = normalizarCategoria(
-            `${nombreCategoria} ${p.nombre} ${p.marca ?? ''} ${p.descripcion ?? ''}`
-          );
-          const coincidePorTexto = PALABRAS_SECCION[categoriaSeleccionada].some((palabra) =>
-            textoProducto.includes(normalizarCategoria(palabra))
-          );
-
-          if (!coincidePorTexto) return false;
-        }
+      if (categoriaSeleccionada !== 'todas' && !perteneceASeccion(p, categoriaSeleccionada)) {
+        return false;
       }
 
       if (soloOfertas && !esProductoEnOferta(p)) return false;
@@ -185,8 +220,7 @@ export function HomePage() {
     busqueda,
     categoriaSeleccionada,
     soloOfertas,
-    categoriasPorSeccion,
-    nombreCategoriaPorId,
+    perteneceASeccion,
   ]);
 
   // Ordenar primero los disponibles en la sucursal activa
@@ -198,25 +232,105 @@ export function HomePage() {
     });
   }, [productosFiltrados, disponiblesMap]);
 
-  return (
-    <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:space-y-9 sm:px-6 sm:py-9">
-      <PromoCarousel
-        productosOferta={productosOferta}
-        onVerOfertas={() => setSoloOfertas(true)}
-      />
+  const verOfertas = () => {
+    setSoloOfertas(true);
+    // En celulares el catálogo queda debajo del banner: llevamos al cliente hasta ahí
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      setCategoriaSeleccionada('todas');
+      catalogoRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
 
-      <section className="space-y-6 rounded-[28px] border border-[#d2e3fa] bg-gradient-to-b from-white to-[#f8fbff] p-4 shadow-[0_12px_34px_rgba(15,35,68,0.09)] sm:space-y-7 sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+  const elegirCirculo = (seccion: SeccionCatalogo, ofertas = false) => {
+    setCategoriaSeleccionada(seccion);
+    setSoloOfertas(ofertas);
+  };
+
+  const circulos: CirculoCategoria[] = [
+    {
+      id: 'todas',
+      label: 'Todo',
+      imagenUrl: null,
+      icono: LayoutGrid,
+      activa: categoriaSeleccionada === 'todas' && !soloOfertas,
+      onSelect: () => elegirCirculo('todas'),
+    },
+    {
+      id: 'ofertas',
+      label: 'Ofertas',
+      imagenUrl: null,
+      icono: Tag,
+      activa: soloOfertas,
+      onSelect: () => elegirCirculo('todas', true),
+    },
+    ...SECCIONES_CATALOGO.flatMap(({ value, label }) =>
+      value === 'todas'
+        ? []
+        : [
+            {
+              id: value,
+              label,
+              imagenUrl: imagenPorSeccion.get(value) ?? null,
+              icono: ICONOS_SECCION[value],
+              activa: categoriaSeleccionada === value && !soloOfertas,
+              onSelect: () => elegirCirculo(value),
+            },
+          ]
+    ),
+  ];
+
+  // Al buscar desde el celular, los resultados quedan justo debajo del buscador
+  const buscando = busqueda.trim().length > 0;
+  const circuloActivo = circulos.find((circulo) => circulo.activa);
+  const tituloMobile = buscando
+    ? 'Resultados'
+    : circuloActivo && circuloActivo.id !== 'todas'
+    ? circuloActivo.label
+    : 'Catálogo';
+
+  return (
+    <main className="mx-auto max-w-7xl bg-white px-4 pb-10 md:pb-9 md:space-y-9 md:bg-transparent md:px-6 md:py-9">
+      <div className="relative py-3 md:hidden">
+        <input
+          type="search"
+          value={busqueda}
+          onChange={(e) => {
+            // En celulares la búsqueda recorre todo el catálogo
+            elegirCirculo('todas');
+            setBusqueda(e.target.value);
+          }}
+          aria-label="Buscar productos"
+          placeholder="¿Qué estás buscando?"
+          className="h-12 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-4 pr-12 text-base text-[#17243b] shadow-sm placeholder:text-slate-500 focus:border-[#0F52BA] focus:outline-none"
+        />
+        <Search className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#17243b]" />
+      </div>
+
+      <div className={buscando ? 'hidden md:block' : undefined}>
+        <PromoCarousel productosOferta={productosOferta} onVerOfertas={verOfertas} />
+      </div>
+
+      <div className={buscando ? 'hidden' : 'space-y-7 py-7 md:hidden'}>
+        <MobileBenefits />
+        <CategoryCircles circulos={circulos} />
+      </div>
+
+      <section
+        ref={catalogoRef}
+        className="scroll-mt-28 space-y-4 md:space-y-7 md:rounded-[28px] md:border md:border-[#d2e3fa] md:bg-gradient-to-b md:from-white md:to-[#f8fbff] md:p-6 md:shadow-[0_12px_34px_rgba(15,35,68,0.09)]"
+      >
+          <div className="flex items-center justify-between gap-3 md:items-end">
             <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl lg:text-5xl">
-                Catalogo de Productos
+              <h1 className="text-base font-bold text-[#17243b] md:text-4xl md:font-extrabold md:tracking-tight lg:text-5xl">
+                <span className="md:hidden">{tituloMobile}</span>
+                <span className="hidden md:inline">Catálogo de Productos</span>
               </h1>
-              <p className="mt-2 text-base leading-relaxed text-slate-600 sm:text-[17px]">
+              <p className="mt-2 hidden text-[17px] leading-relaxed text-slate-600 md:block">
                 {sucursalActiva
                   ? `Disponibilidad para ${sucursalActiva.nombre}. Pedi por WhatsApp sin pago online.`
                   : 'Selecciona una sucursal para ver disponibilidad.'}
               </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-3 hidden flex-wrap items-center gap-2 md:flex">
                 <span className="rounded-full bg-[#eaf2ff] px-3 py-1 text-xs font-semibold text-[#0F52BA]">
                   Pedido por WhatsApp
                 </span>
@@ -229,14 +343,15 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => setSoloOfertas(false)}
-                className="w-fit rounded-xl border border-[#bcd3f3] bg-white px-4 py-2.5 text-base font-semibold text-[#0F52BA] shadow-sm transition hover:bg-[#eaf2ff]"
+                className="min-h-11 w-fit shrink-0 rounded-xl text-sm font-semibold text-[#0F52BA] md:border md:border-[#bcd3f3] md:bg-white md:px-4 md:py-2.5 md:text-base md:shadow-sm transition hover:bg-[#eaf2ff]"
               >
-                Ver catalogo completo
+                <span className="text-sm font-semibold md:hidden">Ver todo</span>
+                <span className="hidden md:inline">Ver catálogo completo</span>
               </button>
             )}
           </div>
 
-          <div className="rounded-2xl border border-[#e1ebf8] bg-white/90 p-3 shadow-sm sm:p-4 md:flex md:gap-3">
+          <div className="hidden rounded-2xl border border-[#e1ebf8] bg-white/90 p-4 shadow-sm md:flex md:gap-3">
             <div className="relative mb-3 md:mb-0 md:flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -313,7 +428,7 @@ export function HomePage() {
           </div>
 
           {loadingCatalogo || loadingSucursal ? (
-            <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-3">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
@@ -333,13 +448,13 @@ export function HomePage() {
                   setCategoriaSeleccionada('todas');
                   setSoloOfertas(false);
                 }}
-                className="cursor-pointer rounded-xl bg-[#0F52BA] px-4 py-2 text-sm font-bold text-white shadow-sm"
+                className="min-h-11 cursor-pointer rounded-xl bg-[#0F52BA] px-4 py-2 text-sm font-bold text-white shadow-sm"
               >
                 Limpiar filtros
               </button>
             </div>
           ) : (
-            <section className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3">
+            <section className="grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-3">
               {productosOrdenados.map((prod) => (
                 <ProductCard
                   key={prod.id}

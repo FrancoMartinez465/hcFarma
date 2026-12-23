@@ -173,26 +173,26 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   };
 
   return (
-    <main className="relative isolate mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
+    <main className="relative isolate mx-auto w-full max-w-7xl md:px-6 md:py-12">
       <div className="pointer-events-none absolute inset-x-10 top-16 -z-10 mx-auto h-72 max-w-5xl rounded-full bg-[#dbeafe]/70 blur-3xl" />
-      <div className="grid overflow-hidden rounded-[2rem] border border-slate-200/80 bg-white shadow-2xl shadow-[#14233b]/10 lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative overflow-hidden bg-gradient-to-br from-[#14233b] via-[#183b6b] to-[#0F52BA] px-7 py-9 text-white sm:px-10 sm:py-12 lg:px-12">
+      <div className="grid overflow-hidden border-slate-200/80 bg-white md:rounded-[2rem] md:border md:shadow-2xl md:shadow-[#14233b]/10 lg:grid-cols-[1.05fr_0.95fr]">
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#0B3F8E] to-[#4f93d8] px-5 pb-20 pt-6 text-white md:from-[#14233b] md:via-[#183b6b] md:to-[#0F52BA] md:px-10 md:py-12 lg:px-12">
           <div className="relative z-10">
-            <div className="mb-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-sm font-semibold text-blue-50 shadow-sm backdrop-blur">
+            <div className="mb-10 hidden items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-sm font-semibold text-blue-50 shadow-sm backdrop-blur md:inline-flex">
               <Shield className="h-4 w-4 text-[#b8d2fa]" />
               Portal de clientes
             </div>
-            <p className="mb-3 text-sm font-bold uppercase tracking-[0.16em] text-[#b8d2fa]">
+            <p className="mb-3 hidden text-sm font-bold uppercase tracking-[0.16em] text-[#b8d2fa] md:block">
               Farmacias en Córdoba Capital
             </p>
-            <h2 className="max-w-lg text-3xl font-extrabold leading-tight sm:text-4xl">
+            <h2 className="max-w-lg text-xl font-extrabold leading-tight md:text-4xl">
               {modoRecuperacion
                 ? 'Recuperá el acceso a tu cuenta.'
                 : modoRegistro
                 ? 'Tu farmacia de confianza, más cerca.'
                 : 'Tus productos y solicitudes, en un solo lugar.'}
             </h2>
-            <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-300 sm:text-lg">
+            <p className="mt-4 hidden max-w-lg text-lg leading-relaxed text-slate-300 md:block">
               {modoRecuperacion
                 ? 'Verificá tu correo y elegí una contraseña nueva de forma segura.'
                 : modoRegistro
@@ -200,7 +200,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 : 'Ingresá para guardar tus datos de contacto y consultar el historial de tus solicitudes.'}
             </p>
 
-            <div className="mt-9 space-y-4">
+            <div className="mt-9 hidden space-y-4 md:block">
               <div className="flex items-center gap-3 text-base text-slate-200">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
                   <PackageCheck className="h-5 w-5 text-[#b8d2fa]" />
@@ -225,14 +225,14 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           <div className="absolute -bottom-10 -right-8 h-44 w-44 rounded-full border border-white/[0.08]" />
         </section>
 
-        <section className="bg-white px-6 py-8 sm:px-10 sm:py-11 lg:px-12">
+        <section className="relative -mt-14 rounded-tr-[56px] bg-white px-5 py-7 md:mt-0 md:rounded-none md:px-10 md:py-11 lg:px-12">
           <div className="mx-auto max-w-md">
             <div className="mb-6">
               <span className="inline-flex items-center gap-2 rounded-full bg-[#eaf2ff] px-3 py-1.5 text-sm font-bold text-[#0F52BA]">
                 <Shield className="h-4 w-4" />
                 Acceso seguro a tu cuenta
               </span>
-              <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl">
+              <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-[#17243b] md:text-4xl">
                 {modoRecuperacion
                   ? 'Recuperá tu contraseña'
                   : pasoVerificacion
