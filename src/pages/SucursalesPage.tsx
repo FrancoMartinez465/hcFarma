@@ -59,15 +59,8 @@ export function SucursalesPage() {
                 }`}
               >
                 <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h2 className="text-lg font-bold text-[#17243b] md:text-xl">{suc.nombre}</h2>
-                      <p className="mt-1 flex items-start gap-2 text-sm md:mt-2 md:text-base leading-relaxed text-slate-600">
-                        <MapPin className="h-4 w-4 shrink-0 text-[#0F52BA] mt-0.5" />
-                        <span>{suc.direccion}</span>
-                      </p>
-                    </div>
-
+                  <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-start">
+                    <h2 className="text-lg font-bold text-[#17243b] md:text-xl">{suc.nombre}</h2>
                     <span
                       className={`shrink-0 rounded-full px-2.5 py-1 text-xs md:px-3 md:py-1.5 md:text-sm font-bold ${
                         estado.abierta
@@ -77,6 +70,10 @@ export function SucursalesPage() {
                     >
                       {estado.etiqueta}
                     </span>
+                    <p className="flex w-full items-start gap-2 text-sm leading-relaxed text-slate-600 md:text-base">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0F52BA] md:mt-1" />
+                      <span>{suc.direccion}</span>
+                    </p>
                   </div>
 
                   {/* Horarios por día: plegados en celulares, siempre visibles en pantallas grandes */}

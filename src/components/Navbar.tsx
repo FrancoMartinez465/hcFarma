@@ -157,7 +157,7 @@ export function Navbar({ rutaActual, onNavigate, busqueda, onBuscar }: NavbarPro
           )}
           {user ? (
             <details ref={accountMenuRef} className="group relative">
-              <summary aria-label={`Cuenta de ${nombreUsuario}`} title={nombreUsuario} className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#24344c] transition hover:border-[#c5d8f3] hover:bg-slate-50 sm:h-11 sm:w-[150px] sm:justify-center sm:gap-1 sm:px-2 [&::-webkit-details-marker]:hidden">
+              <summary aria-label={`Cuenta de ${nombreUsuario}`} title={nombreUsuario} className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#24344c] transition hover:border-[#c5d8f3] hover:bg-slate-50 sm:h-11 sm:w-[150px] sm:justify-center sm:gap-1 sm:px-2 xl:w-[190px] [&::-webkit-details-marker]:hidden">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#eaf2ff] text-[#0F52BA]">
                   {avatarUrl ? (
                     <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
@@ -165,7 +165,7 @@ export function Navbar({ rutaActual, onNavigate, busqueda, onBuscar }: NavbarPro
                     <User className="h-4 w-4" />
                   )}
                 </span>
-                <span className="hidden min-w-0 max-w-[76px] truncate whitespace-nowrap text-[11px] leading-3 sm:block sm:text-xs">
+                <span className="hidden min-w-0 max-w-[76px] truncate whitespace-nowrap text-xs sm:block xl:max-w-[116px] xl:text-sm">
                   {nombreUsuario}
                 </span>
                 <ChevronDown className="hidden h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180 sm:block" />

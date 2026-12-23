@@ -361,7 +361,7 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
                   disponibleEnSucursal={Boolean(disponiblesMap?.[prod.id])}
                   nombreSucursal={sucursalActiva?.nombre ?? 'la sucursal'}
                   nombreCategoria={
-                    nombreCategoriaPorId.get(prod.categoria_id ?? '') ?? 'Sin categoria'
+                    nombreCategoriaPorId.get(prod.categoria_id ?? '') ?? 'Sin categoría'
                   }
                 />
               ))}

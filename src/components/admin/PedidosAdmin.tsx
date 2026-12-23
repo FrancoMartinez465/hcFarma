@@ -320,8 +320,8 @@ export function PedidosAdmin({ sucursales }: { sucursales: Sucursal[] }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Qué ver" className="flex rounded-xl bg-[#e6ebf3] p-1">
+      <div className="flex items-center justify-between gap-2 sm:gap-3">
+        <div role="group" aria-label="Qué ver" className="flex min-w-0 rounded-xl bg-[#e6ebf3] p-1">
           {(
             [
               ['usuarios', 'Usuarios', Users],
@@ -333,11 +333,11 @@ export function PedidosAdmin({ sucursales }: { sucursales: Sucursal[] }) {
               type="button"
               aria-pressed={vista === id}
               onClick={() => setVista(id)}
-              className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-4 transition ${
+              className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 transition sm:px-4 ${
                 vista === id ? 'bg-white text-[#0F52BA] shadow-sm' : 'text-slate-600'
               }`}
             >
-              <Icono className="h-4 w-4" />
+              <Icono className="hidden h-4 w-4 shrink-0 sm:block" />
               <span className="text-sm font-bold">{nombre}</span>
             </button>
           ))}
@@ -349,7 +349,7 @@ export function PedidosAdmin({ sucursales }: { sucursales: Sucursal[] }) {
             setRecarga((n) => n + 1);
           }}
           aria-label="Actualizar"
-          className={CLASE_BOTON_SECUNDARIO}
+          className={`${CLASE_BOTON_SECUNDARIO} shrink-0`}
         >
           <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
           <span className="hidden text-sm font-semibold sm:inline">Actualizar</span>

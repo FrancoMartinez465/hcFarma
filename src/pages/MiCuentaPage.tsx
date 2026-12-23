@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { formatearPesos } from '../lib/whatsapp';
 import type { PedidoItemResumen, PedidoResumen } from '../types/database';
 import { PasswordRecoveryForm } from '../components/PasswordRecoveryForm';
+import { achicarFoto } from '../lib/imagenes';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearDireccionHabitual } from '../lib/address';
 import { CamposDireccion } from '../components/CamposDireccion';
@@ -14,6 +15,8 @@ import { useDireccion } from '../hooks/useDireccion';
 interface PedidoConItems extends PedidoResumen {
   items: PedidoItemResumen[];
 }
+
+const LADO_AVATAR = 400;
 
 export function MiCuentaPage() {
   const { user, perfil, refreshPerfil } = useAuth();
@@ -218,24 +221,20 @@ export function MiCuentaPage() {
       setAvisoAvatar(null);
       return;
     }
-    if (archivo.size > 5 * 1024 * 1024) {
-      setErrorAvatar('La foto no puede superar los 5 MB.');
-      setAvisoAvatar(null);
-      return;
-    }
 
     setSubiendoAvatar(true);
     setErrorAvatar(null);
     setAvisoAvatar(null);
 
     try {
-      const extension = archivo.type === 'image/jpeg' ? 'jpg' : archivo.type.split('/')[1];
-      const path = `${user.id}/${Date.now()}.${extension}`;
+      // Se achica antes de subirla: las fotos del celular suelen superar el límite de 5 MB.
+      const foto = await achicarFoto(archivo, LADO_AVATAR);
+      const path = `${user.id}/${Date.now()}.jpg`;
       const { error: errorSubida } = await supabase.storage
         .from('avatars')
-        .upload(path, archivo, {
+        .upload(path, foto, {
           cacheControl: '3600',
-          contentType: archivo.type,
+          contentType: 'image/jpeg',
           upsert: false,
         });
       if (errorSubida) {

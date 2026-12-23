@@ -1,6 +1,6 @@
 interface ErrorConMensaje {
   message: string;
-  code?: string;
+  code?: unknown;
 }
 
 function esErrorConMensaje(error: unknown): error is ErrorConMensaje {
@@ -17,7 +17,7 @@ export function mensajeErrorEnEspanol(error: unknown, fallback: string): string 
 
   const message = error.message.trim();
   const normalized = message.toLowerCase();
-  const code = error.code?.toLowerCase();
+  const code = typeof error.code === 'string' ? error.code.toLowerCase() : undefined;
 
   if (code === 'invalid_credentials' || normalized.includes('invalid login credentials')) {
     return 'El correo o la contraseña no son correctos.';
@@ -92,7 +92,7 @@ export function mensajeErrorEnEspanol(error: unknown, fallback: string): string 
   ) {
     return 'Falta aplicar una actualización de la base de datos en Supabase.';
   }
-  if (/[\u00c0-\u00ff¿¡]/i.test(message) || /^(no se|error al|ocurrió|ingresá|seleccioná|completá|subí|ya existe)/i.test(message)) {
+  if (/[\u00c0-\u00ff¿¡]/i.test(message) || /^(no se|falta|error al|ocurrió|ingresá|seleccioná|completá|subí|ya existe)/i.test(message)) {
     return message;
   }
 

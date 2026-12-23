@@ -1,5 +1,3 @@
-// index.css hace que botones y campos hereden la fuente: el tamaño del texto de los
-// botones va en un <span> interno.
 export const CLASE_TARJETA = 'rounded-2xl border border-slate-200 bg-white shadow-sm';
 
 export const CLASE_INPUT =

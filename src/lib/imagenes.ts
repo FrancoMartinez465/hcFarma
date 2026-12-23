@@ -6,9 +6,12 @@ export function esImagenVertical({ naturalWidth, naturalHeight }: HTMLImageEleme
 }
 
 /** Achica la foto y la pasa a JPG, para ocupar menos espacio y cargar más rápido. */
-export async function achicarFoto(origen: ImageBitmapSource): Promise<Blob> {
+export async function achicarFoto(
+  origen: ImageBitmapSource,
+  ladoMaximo = LADO_MAXIMO
+): Promise<Blob> {
   const imagen = await createImageBitmap(origen);
-  const escala = Math.min(1, LADO_MAXIMO / Math.max(imagen.width, imagen.height));
+  const escala = Math.min(1, ladoMaximo / Math.max(imagen.width, imagen.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(imagen.width * escala));
   canvas.height = Math.max(1, Math.round(imagen.height * escala));

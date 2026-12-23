@@ -818,7 +818,7 @@ export function AdminPage() {
 
       <nav
         aria-label="Secciones de administración"
-        className="-mx-4 mt-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="mt-4 grid grid-cols-2 border-b border-slate-200 sm:flex sm:gap-1"
       >
         {TABS.map(({ id, nombre: nombreTab, icono: Icono }) => (
           <button
@@ -826,14 +826,14 @@ export function AdminPage() {
             type="button"
             aria-current={tab === id ? 'page' : undefined}
             onClick={() => cambiarTab(id)}
-            className={`-mb-px flex min-h-12 shrink-0 cursor-pointer items-center gap-2 border-b-[3px] px-3.5 transition sm:px-5 ${
+            className={`-mb-px flex min-h-12 min-w-0 cursor-pointer items-center gap-1.5 border-b-[3px] px-1 transition sm:gap-2 sm:px-5 ${
               tab === id
                 ? 'border-[#0F52BA] text-[#0F52BA]'
                 : 'border-transparent text-slate-600 hover:text-[#0F52BA]'
             }`}
           >
-            <Icono className="h-5 w-5" />
-            <span className="text-[15px] font-bold">{nombreTab}</span>
+            <Icono className="h-5 w-5 shrink-0" />
+            <span className="whitespace-nowrap text-sm font-bold sm:text-[15px]">{nombreTab}</span>
           </button>
         ))}
       </nav>
@@ -1112,10 +1112,10 @@ export function AdminPage() {
                             .filter(Boolean)
                             .join(' · ')}
                         </p>
-                        <p className="mt-0.5 text-[15px] font-extrabold text-[#17243b]">
+                        <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[15px] font-extrabold text-[#17243b]">
                           {formatearPesos(enOferta ? p.precio_oferta! : p.precio)}
                           {enOferta && (
-                            <span className="ml-2 text-sm font-medium text-slate-400 line-through">
+                            <span className="text-sm font-medium text-slate-500 line-through">
                               {formatearPesos(p.precio)}
                             </span>
                           )}

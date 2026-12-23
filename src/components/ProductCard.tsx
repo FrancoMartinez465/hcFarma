@@ -164,7 +164,7 @@ export function ProductCard({
 
         {aviso && (
           <p className="mt-2 flex items-center justify-center gap-1.5 text-sm font-medium text-red-600">
-            <AlertCircle className="h-3.5 w-3.5" />
+            <AlertCircle className="h-4 w-4 shrink-0" />
             {aviso}
           </p>
         )}

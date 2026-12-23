@@ -18,13 +18,6 @@ body {
   line-height: 1.5;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,

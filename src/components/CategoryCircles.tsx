@@ -20,7 +20,7 @@ export function CategoryCircles({ circulos }: { circulos: CirculoCategoria[] }) 
             type="button"
             onClick={onSelect}
             aria-pressed={activa}
-            className="group flex w-[84px] shrink-0 cursor-pointer snap-start flex-col items-center gap-2 pt-1 md:w-28"
+            className="group flex w-[92px] shrink-0 cursor-pointer snap-start flex-col items-center gap-2 pt-1 md:w-28"
           >
             <span
               className={`flex h-[76px] w-[76px] items-center justify-center overflow-hidden rounded-full bg-[#e6ebf3] text-[#0F52BA] transition ${
