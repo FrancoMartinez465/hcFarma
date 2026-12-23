@@ -3,11 +3,6 @@ import { Check, ChevronDown, MapPin } from 'lucide-react';
 import { useSucursal } from '../context/SucursalContext';
 import { estadoSucursalAhora } from '../lib/horarios';
 
-interface SucursalSelectorProps {
-  /** compacta: escritorio · tarjeta: tablets · franja: celulares */
-  variante?: 'compacta' | 'tarjeta' | 'franja';
-}
-
 function nombreCortoSucursal(nombre: string, slug: string): string {
   const slugNormalizado = slug.toLowerCase();
   const nombreNormalizado = nombre.toLowerCase();
@@ -33,15 +28,13 @@ function nombreCortoSucursal(nombre: string, slug: string): string {
   return nombre.replace(/^hc\s*farma\s*/i, '').trim() || nombre;
 }
 
-export function SucursalSelector({ variante = 'compacta' }: SucursalSelectorProps) {
+/** Sucursal elegida y si está abierta. Va en la franja superior del encabezado. */
+export function SucursalSelector() {
   const { sucursales, sucursalActiva, loading, selectSucursal } = useSucursal();
-  const mobile = variante === 'tarjeta';
-  const franja = variante === 'franja';
   const menuRef = useRef<HTMLDetailsElement>(null);
   const [menuAbierto, setMenuAbierto] = useState(false);
 
   if (loading || sucursales.length === 0 || !sucursalActiva) {
-    if (!franja) return null;
     return (
       <p className="flex min-h-10 items-center justify-center gap-2 px-4 text-sm font-medium">
         <MapPin className="h-4 w-4" />
@@ -68,89 +61,34 @@ export function SucursalSelector({ variante = 'compacta' }: SucursalSelectorProp
           setMenuAbierto(false);
         }
       }}
-      className={`group relative ${mobile || franja ? 'w-full' : 'w-fit'}`}
+      className="group relative w-full md:w-auto"
     >
       <summary
         aria-label={`Sucursal seleccionada: ${sucursalActiva.nombre}. Elegir otra sucursal`}
         aria-haspopup="menu"
         aria-expanded={menuAbierto}
-        className={
-          franja
-            ? 'flex min-h-10 w-full cursor-pointer list-none items-center gap-2 px-4 text-left text-sm text-white [&::-webkit-details-marker]:hidden'
-            : mobile
-            ? 'flex w-full cursor-pointer list-none items-center gap-3 rounded-2xl border border-[#d7e5f7] bg-[#f3f7fd] p-3 text-left shadow-sm transition hover:border-[#b8cfee] [&::-webkit-details-marker]:hidden'
-            : 'flex max-w-[280px] cursor-pointer list-none items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-base shadow-xs transition hover:border-[#c5d8f3] [&::-webkit-details-marker]:hidden'
-        }
+        className="flex min-h-10 w-full cursor-pointer list-none items-center gap-2 px-4 text-left text-sm text-white md:px-0 [&::-webkit-details-marker]:hidden"
       >
-        {franja ? (
-          <MapPin className="h-4 w-4 shrink-0" />
-        ) : (
-          <span
-            className={
-              mobile
-                ? 'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#0F52BA] shadow-xs'
-                : 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#eaf2ff] text-[#0F52BA]'
-            }
-          >
-            <MapPin className={mobile ? 'h-5 w-5' : 'h-4 w-4'} />
-          </span>
-        )}
-        {franja ? (
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="truncate">
-              Sucursal{' '}
-              <strong className="font-bold">
-                {nombreCortoSucursal(sucursalActiva.nombre, sucursalActiva.slug)}
-              </strong>
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-blue-100">
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  estadoActual.abierta ? 'bg-[#A3D14B]' : 'bg-slate-300'
-                }`}
-              />
-              {estadoActual.etiqueta}
-            </span>
-          </span>
-        ) : mobile ? (
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Sucursal para consultar
-            </span>
-            <span className="block text-base font-bold text-[#17243b]">
+        <MapPin className="h-4 w-4 shrink-0" />
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate">
+            Sucursal{' '}
+            <strong className="font-bold">
               {nombreCortoSucursal(sucursalActiva.nombre, sucursalActiva.slug)}
-            </span>
-            <span
-              title={estadoActual.detalle}
-              className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
-                estadoActual.abierta
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {estadoActual.etiqueta}
-            </span>
+            </strong>
           </span>
-        ) : (
-          <>
-            <span className="block min-w-0 max-w-[140px] truncate text-base font-bold text-[#17243b]">
-              {nombreCortoSucursal(sucursalActiva.nombre, sucursalActiva.slug)}
-            </span>
+          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-blue-100">
             <span
-              title={estadoActual.detalle}
-              className={`hidden shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold sm:inline-flex ${
-                estadoActual.abierta
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-slate-100 text-slate-600'
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                estadoActual.abierta ? 'bg-[#A3D14B]' : 'bg-slate-300'
               }`}
-            >
-              {estadoActual.etiqueta}
-            </span>
-          </>
-        )}
+            />
+            {estadoActual.etiqueta}
+          </span>
+        </span>
         <ChevronDown
-          className={`h-5 w-5 shrink-0 ${franja ? 'text-white' : 'text-slate-500'} transition-transform ${
+          className={`h-5 w-5 shrink-0 text-white transition-transform ${
             menuAbierto ? 'rotate-180' : ''
           }`}
         />
@@ -160,9 +98,7 @@ export function SucursalSelector({ variante = 'compacta' }: SucursalSelectorProp
         <div
           role="menu"
           aria-label="Elegir sucursal"
-          className={`absolute top-full z-[60] mt-2 max-h-[min(60vh,24rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl ${
-            franja ? 'inset-x-4' : mobile ? 'left-0 w-full' : 'left-0 w-80'
-          }`}
+          className="absolute inset-x-4 top-full z-[60] mt-2 max-h-[min(60vh,24rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl md:inset-x-auto md:left-0 md:w-80"
         >
           {sucursales.map((sucursal) => {
             const seleccionada = sucursal.id === sucursalActiva.id;

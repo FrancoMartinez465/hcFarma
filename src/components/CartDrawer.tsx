@@ -225,11 +225,11 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
     <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-2xs">
       <div className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl">
         {/* Cabecera */}
-        <div className="flex items-center justify-between bg-[#0B3F8E] px-4 py-3 md:border-b md:border-slate-200 md:bg-transparent md:px-5 md:py-4">
+        <div className="flex items-center justify-between bg-[#0B3F8E] px-4 py-3 md:px-5">
           <div>
-            <h2 className="text-lg font-bold text-white md:text-xl md:text-slate-900">Tu solicitud</h2>
+            <h2 className="text-lg font-bold text-white">Tu solicitud</h2>
             {sucursalActiva && (
-              <p className="text-sm font-medium text-blue-100 md:text-base md:text-[#55731b]">
+              <p className="text-sm font-medium text-blue-100">
                 Sucursal: {sucursalActiva.nombre}
               </p>
             )}
@@ -238,7 +238,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
             type="button"
             onClick={handleCerrar}
             aria-label="Cerrar carrito"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-white md:h-auto md:w-auto md:p-1.5 md:text-slate-500 md:hover:bg-slate-100"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -268,7 +268,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                 href={solicitudVisible.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#A3D14B] px-4 py-3 text-base font-bold text-[#14233b] transition active:bg-[#8fbd38] md:rounded-xl md:bg-[#0F52BA] md:text-white md:shadow-sm md:hover:bg-[#0B3F8E]"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#A3D14B] px-4 py-3 text-base font-bold text-[#14233b] transition hover:bg-[#93c23c] active:bg-[#8fbd38]"
               >
                 <MessageCircle className="h-5 w-5" />
                 Abrir WhatsApp
@@ -283,8 +283,8 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
               {items.map((item) => {
                 const unitario = getPrecioEfectivo(item.producto);
                 return (
-                  <li key={item.producto.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 md:flex-nowrap">
-                    <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white md:hidden">
+                  <li key={item.producto.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3">
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white">
                       {item.producto.imagen_url ? (
                         <img src={item.producto.imagen_url} alt="" className="h-full w-full object-contain p-1" />
                       ) : (
@@ -292,7 +292,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                       )}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-sm font-semibold text-slate-900 md:line-clamp-none md:truncate md:text-base">
+                      <p className="line-clamp-2 text-sm font-semibold text-slate-900">
                         {item.producto.nombre}
                       </p>
                       <p className="mt-1 text-sm text-slate-600">
@@ -303,12 +303,12 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                       </p>
                     </div>
 
-                    <div className="flex w-full items-center justify-end gap-1.5 md:w-auto">
+                    <div className="flex w-full items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => updateQty(item.producto.id, item.cantidad - 1)}
                         aria-label="Restar unidad"
-                        className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 md:h-auto md:w-auto md:p-1 hover:bg-slate-50 cursor-pointer"
+                        className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
@@ -325,7 +325,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                         }
                         disabled={item.cantidad >= MAX_POR_PRODUCTO}
                         aria-label="Sumar unidad"
-                        className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 md:h-auto md:w-auto md:p-1 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                        className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -333,7 +333,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                         type="button"
                         onClick={() => removeItem(item.producto.id)}
                         aria-label="Quitar producto"
-                        className="ml-1 flex h-10 w-10 items-center justify-center rounded-md text-slate-500 md:h-auto md:w-auto md:p-1 md:text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        className="ml-1 flex h-10 w-10 items-center justify-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -465,7 +465,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
 
         {/* Footer con subtotal y botón WhatsApp */}
         {items.length > 0 && (
-          <div className="border-t border-slate-200 space-y-3 bg-slate-50 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 md:px-5 md:py-4">
+          <div className="border-t border-slate-200 space-y-3 bg-slate-50 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 md:px-5">
             <div className="flex items-center justify-between text-base">
               <span className="font-medium text-slate-600">Total estimado</span>
               <span className="text-lg font-extrabold text-slate-900">
@@ -477,10 +477,10 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
               type="submit"
               form="form-solicitud-wsp"
               disabled={enviando}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#A3D14B] px-4 py-3 text-base font-bold text-[#14233b] transition active:bg-[#8fbd38] md:rounded-xl md:bg-[#0F52BA] md:text-white md:shadow-sm md:hover:bg-[#0B3F8E] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#A3D14B] px-4 py-3 text-base font-bold text-[#14233b] transition hover:bg-[#93c23c] active:bg-[#8fbd38] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <MessageCircle className="h-5 w-5" />
-              <span className="max-md:font-bold">
+              <span className="font-bold">
                 {enviando ? 'Registrando...' : 'Solicitar por WhatsApp'}
               </span>
             </button>

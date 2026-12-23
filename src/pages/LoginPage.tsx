@@ -176,7 +176,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     <main className="relative isolate mx-auto w-full max-w-7xl md:px-6 md:py-12">
       <div className="pointer-events-none absolute inset-x-10 top-16 -z-10 mx-auto h-72 max-w-5xl rounded-full bg-[#dbeafe]/70 blur-3xl" />
       <div className="grid overflow-hidden border-slate-200/80 bg-white md:rounded-[2rem] md:border md:shadow-2xl md:shadow-[#14233b]/10 lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative overflow-hidden bg-gradient-to-br from-[#0B3F8E] to-[#4f93d8] px-5 pb-20 pt-6 text-white md:from-[#14233b] md:via-[#183b6b] md:to-[#0F52BA] md:px-10 md:py-12 lg:px-12">
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#0B3F8E] to-[#4f93d8] px-5 pb-20 pt-6 text-white md:px-10 md:py-12 lg:px-12">
           <div className="relative z-10">
             <div className="mb-10 hidden items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-sm font-semibold text-blue-50 shadow-sm backdrop-blur md:inline-flex">
               <Shield className="h-4 w-4 text-[#b8d2fa]" />

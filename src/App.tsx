@@ -16,17 +16,31 @@ import { MapPin, MessageCircle, ShieldCheck, Store } from 'lucide-react';
 function ContenidoApp() {
   const [ruta, setRuta] = useState<RutaApp>('home');
 
+  const [busqueda, setBusqueda] = useState('');
+
   const navegar = (destino: RutaApp) => {
     setRuta(destino);
+    setBusqueda('');
+    window.scrollTo(0, 0);
+  };
+
+  const buscar = (texto: string) => {
+    setBusqueda(texto);
+    setRuta('home');
     window.scrollTo(0, 0);
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-slate-50 via-[#f4f8ff] to-slate-100 text-[#0B132B]">
-      <Navbar rutaActual={ruta} onNavigate={navegar} />
+      <Navbar
+        rutaActual={ruta}
+        onNavigate={navegar}
+        busqueda={busqueda}
+        onBuscar={buscar}
+      />
 
-      <div className="flex-1">
-        {ruta === 'home' && <HomePage />}
+      <div className={`flex-1 ${ruta === 'home' ? 'bg-white' : ''}`}>
+        {ruta === 'home' && <HomePage busqueda={busqueda} onBuscar={buscar} />}
         {ruta === 'sucursales' && <SucursalesPage />}
         {ruta === 'login' && <LoginPage onSuccess={() => navegar('home')} />}
         {ruta === 'cuenta' && <MiCuentaPage />}
@@ -36,12 +50,12 @@ function ContenidoApp() {
       <CartDrawer onIrALogin={() => navegar('login')} />
       <MobileTabBar rutaActual={ruta} onNavigate={navegar} />
 
-      <footer className="relative overflow-hidden rounded-tr-[56px] border-[#263550] pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:mt-14 md:rounded-none md:border-t md:pb-0 bg-gradient-to-br from-[#11203a] via-[#162a49] to-[#0f1d34] text-white shadow-[0_-8px_24px_rgba(15,35,68,0.28)]">
+      <footer className="relative overflow-hidden rounded-tr-[56px] border-[#263550] pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:rounded-tr-[96px] md:pb-0 bg-gradient-to-br from-[#11203a] via-[#162a49] to-[#0f1d34] text-white shadow-[0_-8px_24px_rgba(15,35,68,0.28)]">
         <div className="pointer-events-none absolute -left-20 -top-20 h-52 w-52 rounded-full bg-[#1f6bdb]/25 blur-3xl" />
         <div className="pointer-events-none absolute -right-24 bottom-0 h-56 w-56 rounded-full bg-[#79a41f]/20 blur-3xl" />
 
         <div className="mx-auto grid max-w-7xl gap-7 px-5 py-9 sm:px-6 md:grid-cols-3 md:gap-8 md:py-12">
-          <div className="md:rounded-2xl md:border md:border-white/10 md:bg-white/5 md:p-5 md:backdrop-blur-sm">
+          <div>
             <div className="flex items-center gap-3">
               <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white">
                 <img src={logoHc} alt="" className="h-9 w-9" />
@@ -56,7 +70,7 @@ function ContenidoApp() {
             </p>
           </div>
 
-          <div className="md:rounded-2xl md:border md:border-white/10 md:bg-white/5 md:p-5 md:backdrop-blur-sm">
+          <div>
             <h2 className="text-base font-bold text-white">Encontranos</h2>
             <p className="mt-3 flex items-start gap-2.5 text-base leading-relaxed text-slate-300">
               <MapPin className="mt-1 h-5 w-5 shrink-0 text-[#9fc1f6]" />
@@ -72,7 +86,7 @@ function ContenidoApp() {
             </button>
           </div>
 
-          <div className="md:rounded-2xl md:border md:border-white/10 md:bg-white/5 md:p-5 md:backdrop-blur-sm">
+          <div>
             <h2 className="text-base font-bold text-white">Cómo funciona</h2>
             <p className="mt-3 flex items-start gap-2.5 text-base leading-relaxed text-slate-300">
               <MessageCircle className="mt-1 h-5 w-5 shrink-0 text-[#9fc1f6]" />
