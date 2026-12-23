@@ -2,31 +2,7 @@ import { useRef, useState } from 'react';
 import { Check, ChevronDown, MapPin } from 'lucide-react';
 import { useSucursal } from '../context/SucursalContext';
 import { estadoSucursalAhora } from '../lib/horarios';
-
-function nombreCortoSucursal(nombre: string, slug: string): string {
-  const slugNormalizado = slug.toLowerCase();
-  const nombreNormalizado = nombre.toLowerCase();
-
-  if (slugNormalizado.includes('gandhi') || nombreNormalizado.includes('gandhi')) {
-    return 'Gandhi';
-  }
-  if (
-    slugNormalizado.includes('ruta-20') ||
-    slugNormalizado.includes('ruta20') ||
-    nombreNormalizado.includes('ruta 20')
-  ) {
-    return 'Ruta 20';
-  }
-  if (
-    slugNormalizado.includes('san-martin') ||
-    slugNormalizado.includes('sanmartin') ||
-    nombreNormalizado.includes('san martin')
-  ) {
-    return 'San Martin';
-  }
-
-  return nombre.replace(/^hc\s*farma\s*/i, '').trim() || nombre;
-}
+import { nombreCortoSucursal } from '../lib/sucursales';
 
 /** Sucursal elegida y si está abierta. Va en la franja superior del encabezado. */
 export function SucursalSelector() {
