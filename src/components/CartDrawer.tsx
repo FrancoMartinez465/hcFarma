@@ -6,19 +6,33 @@ import {
   Plus,
   Minus,
   MessageCircle,
-  ShieldAlert,
+  Bike,
+  Check,
+  MapPin,
+  Store,
   LogIn,
+  ShoppingBag,
 } from 'lucide-react';
 import { MAX_POR_PRODUCTO, getPrecioEfectivo, useCart } from '../context/CartContext';
 import { useSucursal } from '../context/SucursalContext';
 import { useAuth } from '../context/AuthContext';
+import { useDireccion } from '../hooks/useDireccion';
+import { CamposDireccion } from './CamposDireccion';
+import { FondoMarca } from './FondoMarca';
+import { formatearDireccionHabitual } from '../lib/address';
 import { supabase } from '../lib/supabase';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { construirUrlWhatsApp, formatearPesos } from '../lib/whatsapp';
 
 interface CartDrawerProps {
   onIrALogin: () => void;
+  onVerProductos: () => void;
 }
+
+const MODALIDADES = [
+  { valor: 'retiro', titulo: 'Retiro en local', detalle: 'En la sucursal elegida', icono: Store },
+  { valor: 'envio', titulo: 'Envío a domicilio', detalle: 'En Córdoba Capital', icono: Bike },
+] as const;
 
 function capitalizarPalabras(texto: string): string {
   return texto
@@ -66,7 +80,7 @@ function nombreSugeridoDesdeUsuario(user: User | null): string {
   return capitalizarPalabras(normalizado);
 }
 
-export function CartDrawer({ onIrALogin }: CartDrawerProps) {
+export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
   const {
     items,
     isOpen,
@@ -82,16 +96,20 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [tipoEntrega, setTipoEntrega] = useState<'retiro' | 'envio'>('retiro');
-  const [direccionEnvio, setDireccionEnvio] = useState('');
+  const formularioDireccion = useDireccion(user ? (perfil?.direccion_habitual ?? null) : null);
   const [notas, setNotas] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [solicitudEnviada, setSolicitudEnviada] = useState<{
+    userId: string;
+    url: string;
+    sucursal: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!user) {
       setNombre('');
       setTelefono('');
-      setDireccionEnvio('');
       setNotas('');
       setTipoEntrega('retiro');
       return;
@@ -99,17 +117,23 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
 
     const nombrePerfil = perfil?.nombre?.trim() || '';
     const telefonoPerfil = perfil?.telefono?.trim() || '';
-    const direccionPerfil = perfil?.direccion_habitual?.trim() || '';
 
     setNombre(nombrePerfil || nombreSugeridoDesdeUsuario(user));
     setTelefono(telefonoPerfil);
-    setDireccionEnvio(direccionPerfil);
-  }, [perfil?.direccion_habitual, perfil?.nombre, perfil?.telefono, user]);
+  }, [perfil?.nombre, perfil?.telefono, user]);
 
   if (!isOpen) return null;
 
-  const handleSolicitarWhatsApp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Solo se muestra a quien la envió y mientras no arme un carrito nuevo.
+  const solicitudVisible =
+    items.length === 0 && solicitudEnviada?.userId === user?.id ? solicitudEnviada : null;
+
+  const handleCerrar = () => {
+    setSolicitudEnviada(null);
+    closeCart();
+  };
+
+  const enviarSolicitud = async (usarDireccionIgual = false) => {
     setErrorMsg(null);
 
     if (!user) {
@@ -132,19 +156,21 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
       return;
     }
 
-    if (tipoEntrega === 'envio' && !direccionEnvio.trim()) {
-      setErrorMsg('Ingresá la dirección de envío en Córdoba.');
-      return;
-    }
-
     setEnviando(true);
     try {
+      let direccionEnvio: string | undefined;
+      if (tipoEntrega === 'envio') {
+        const comprobada = await formularioDireccion.comprobar(usarDireccionIgual);
+        if (!comprobada) return;
+        direccionEnvio = formatearDireccionHabitual(comprobada);
+      }
+
       await supabase.from('perfiles').upsert(
         {
           user_id: user.id,
           nombre: nombre.trim(),
           telefono: telefono.trim(),
-          direccion_habitual: direccionEnvio.trim() || null,
+          direccion_habitual: direccionEnvio ?? perfil?.direccion_habitual ?? null,
           sucursal_preferida_id: sucursalActiva.id,
         },
         { onConflict: 'user_id' }
@@ -161,7 +187,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
         p_cliente_nombre: nombre.trim(),
         p_cliente_telefono: telefono.trim(),
         p_tipo_entrega: tipoEntrega,
-        p_direccion_envio: tipoEntrega === 'envio' ? direccionEnvio.trim() : null,
+        p_direccion_envio: direccionEnvio ?? null,
         p_notas: notas.trim() || null,
         p_items: payloadItems,
       });
@@ -183,14 +209,19 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
         clienteNombre: nombre.trim(),
         clienteTelefono: telefono.trim(),
         tipoEntrega,
-        direccionEnvio: tipoEntrega === 'envio' ? direccionEnvio.trim() : undefined,
+        direccionEnvio,
         notas: notas.trim() || undefined,
         items,
         totalEstimado: Number(resultado.total_estimado ?? subtotalEstimado),
       });
 
+      // El carrito se vacía igual, pero queda el enlace por si se bloquea la ventana.
+      setSolicitudEnviada({
+        userId: user.id,
+        url: urlWhatsApp,
+        sucursal: sucursalActiva.nombre,
+      });
       clearCart();
-      closeCart();
       window.open(urlWhatsApp, '_blank', 'noopener,noreferrer');
     } catch (err) {
       setErrorMsg(
@@ -201,241 +232,332 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
     }
   };
 
+  const handleSolicitarWhatsApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await enviarSolicitud();
+  };
+
+  const campo =
+    'w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base text-[#17243b] placeholder:text-slate-500 focus:border-[#0F52BA] focus:outline-none';
+  const etiqueta = 'mb-1.5 block text-sm font-semibold text-slate-700';
+  const totalUnidades = items.reduce((total, item) => total + item.cantidad, 0);
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-2xs">
-      <div className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-[#0b132b]/55"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) handleCerrar();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-pedido"
+        className="flex h-full w-full max-w-lg flex-col bg-[#f4f7fb] shadow-2xl"
+      >
         {/* Cabecera */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">Tu solicitud</h2>
-            {sucursalActiva && (
-              <p className="text-base font-medium text-[#55731b]">
-                Sucursal: {sucursalActiva.nombre}
-              </p>
-            )}
+        <div className="relative shrink-0 overflow-hidden border-b-[3px] border-[#8ABA25] bg-gradient-to-r from-[#0A2F9E] to-[#1F78CF] text-white">
+          <FondoMarca className="right-0 top-0 h-full w-40" />
+          <div className="relative flex items-center justify-between gap-3 py-3 pl-4 pr-2 md:pl-6 md:pr-4">
+            <div className="min-w-0">
+              <h2 id="titulo-pedido" className="text-xl font-extrabold">
+                Mi pedido
+                {totalUnidades > 0 && (
+                  <span className="ml-2 text-sm font-medium text-blue-50">
+                    {totalUnidades} {totalUnidades === 1 ? 'unidad' : 'unidades'}
+                  </span>
+                )}
+              </h2>
+              {sucursalActiva && (
+                <p className="flex items-center gap-1.5 text-sm text-blue-50">
+                  <MapPin className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{sucursalActiva.nombre}</span>
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleCerrar}
+              aria-label="Cerrar carrito"
+              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={closeCart}
-            aria-label="Cerrar carrito"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
 
         {/* Contenido */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-          {/* Aviso de solicitud asistida por WhatsApp */}
-          <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-            <p>
-              No se realiza cobro automático online. Al enviar, se abre WhatsApp con{' '}
-              <strong>{sucursalActiva?.nombre || 'la sucursal'}</strong> para confirmar
-              disponibilidad, receta (si aplica) y condiciones. Máx.{' '}
-              <strong>{MAX_POR_PRODUCTO} unidades</strong> por producto.
-            </p>
-          </div>
-
-          {items.length === 0 ? (
-            <div className="py-12 text-center text-base text-slate-500">
-              Todavía no agregaste productos a tu lista.
+        <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-5 md:px-6">
+          {solicitudVisible ? (
+            <div role="status" className="flex min-h-full flex-col items-center justify-center text-center">
+              <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#e6f3cc] text-[#4d6d1c]">
+                <Check className="h-10 w-10" strokeWidth={2.5} />
+              </span>
+              <p className="mt-5 text-xl font-extrabold text-[#17243b]">
+                Tu solicitud quedó registrada
+              </p>
+              <p className="mt-2 max-w-xs text-base leading-relaxed text-slate-600">
+                Falta enviar el mensaje a {solicitudVisible.sucursal}. Si WhatsApp no se abrió
+                solo, tocá el botón.
+              </p>
+              <a
+                href={solicitudVisible.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 flex min-h-12 w-full max-w-xs items-center justify-center gap-2 rounded-lg bg-[#A3D14B] px-4 py-3 text-base font-bold text-[#14233b] transition hover:bg-[#93c23c] active:bg-[#8fbd38]"
+              >
+                <MessageCircle className="h-5 w-5" />
+                Abrir WhatsApp
+              </a>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="flex min-h-full flex-col items-center justify-center text-center">
+              <span className="flex h-24 w-24 items-center justify-center rounded-full bg-[#e3ecf9] text-[#0F52BA]">
+                <ShoppingBag className="h-11 w-11" strokeWidth={1.5} />
+              </span>
+              <p className="mt-5 text-xl font-extrabold text-[#17243b]">Tu pedido está vacío</p>
+              <p className="mt-2 max-w-xs text-base leading-relaxed text-slate-600">
+                Todavía no agregaste productos. Elegí los que necesitás y coordinamos por WhatsApp.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  handleCerrar();
+                  onVerProductos();
+                }}
+                className="mt-6 min-h-12 cursor-pointer rounded-lg bg-[#A3D14B] px-8 text-[#14233b] transition hover:bg-[#93c23c]"
+              >
+                <span className="font-bold">Ver productos</span>
+              </button>
             </div>
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {items.map((item) => {
-                const unitario = getPrecioEfectivo(item.producto);
-                return (
-                  <li key={item.producto.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-base font-semibold text-slate-900">
-                        {item.producto.nombre}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-600">
-                        {formatearPesos(unitario)} c/u · Subtotal:{' '}
-                        <span className="font-semibold text-slate-700">
-                          {formatearPesos(unitario * item.cantidad)}
-                        </span>
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.producto.id, item.cantidad - 1)}
-                        className="rounded-md border border-slate-200 p-1 text-slate-600 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="w-6 text-center text-sm font-bold">
-                        {item.cantidad}
+            <>
+              <ul className="space-y-3">
+                {items.map((item) => {
+                  const unitario = getPrecioEfectivo(item.producto);
+                  return (
+                    <li
+                      key={item.producto.id}
+                      className="flex gap-3 rounded-xl border border-slate-200 bg-white p-3"
+                    >
+                      <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">
+                        {item.producto.imagen_url ? (
+                          <img
+                            src={item.producto.imagen_url}
+                            alt=""
+                            className="h-full w-full object-contain"
+                          />
+                        ) : (
+                          <ShoppingBag className="h-7 w-7 text-slate-300" />
+                        )}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateQty(
-                            item.producto.id,
-                            Math.min(MAX_POR_PRODUCTO, item.cantidad + 1)
-                          )
-                        }
-                        disabled={item.cantidad >= MAX_POR_PRODUCTO}
-                        className="rounded-md border border-slate-200 p-1 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.producto.id)}
-                        aria-label="Quitar producto"
-                        className="ml-1 rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-1">
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-sm font-semibold leading-snug text-[#17243b]">
+                              {item.producto.nombre}
+                            </p>
+                            <p className="mt-0.5 text-sm text-slate-600">
+                              {formatearPesos(unitario)} c/u
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeItem(item.producto.id)}
+                            aria-label={`Quitar ${item.producto.nombre}`}
+                            className="-mr-2 -mt-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center rounded-lg border border-slate-200">
+                            <button
+                              type="button"
+                              onClick={() => updateQty(item.producto.id, item.cantidad - 1)}
+                              aria-label="Restar unidad"
+                              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-l-lg text-[#0F52BA] transition hover:bg-[#eaf2ff]"
+                            >
+                              <Minus className="h-4 w-4" />
+                            </button>
+                            <span className="w-7 text-center text-base font-bold text-[#17243b]">
+                              {item.cantidad}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQty(
+                                  item.producto.id,
+                                  Math.min(MAX_POR_PRODUCTO, item.cantidad + 1)
+                                )
+                              }
+                              disabled={item.cantidad >= MAX_POR_PRODUCTO}
+                              aria-label="Sumar unidad"
+                              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-r-lg text-[#0F52BA] transition hover:bg-[#eaf2ff] disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          </div>
+                          <p className="text-lg font-extrabold text-[#17243b]">
+                            {formatearPesos(unitario * item.cantidad)}
+                          </p>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* Formulario de entrega / contacto */}
+              <form
+                id="form-solicitud-wsp"
+                onSubmit={handleSolicitarWhatsApp}
+                className="space-y-6"
+              >
+                {!user && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700">
+                    <span>Iniciá sesión para enviar tu pedido.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeCart();
+                        onIrALogin();
+                      }}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#0F52BA] px-4 text-white"
+                    >
+                      <LogIn className="h-4 w-4" />
+                      <span className="text-sm font-bold">Ingresar</span>
+                    </button>
+                  </div>
+                )}
+
+                <fieldset>
+                  <legend className="text-lg font-bold text-[#17243b]">¿Cómo lo recibís?</legend>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    {MODALIDADES.map(({ valor, titulo, detalle, icono: Icono }) => {
+                      const elegida = tipoEntrega === valor;
+                      return (
+                        <button
+                          key={valor}
+                          type="button"
+                          onClick={() => setTipoEntrega(valor)}
+                          aria-pressed={elegida}
+                          className={`flex cursor-pointer flex-col items-start rounded-xl border-2 bg-white p-3 text-left transition ${
+                            elegida ? 'border-[#0F52BA]' : 'border-slate-200 hover:border-[#9dc0ee]'
+                          }`}
+                        >
+                          <span className="flex w-full items-center justify-between">
+                            <Icono
+                              className={`h-7 w-7 ${elegida ? 'text-[#0F52BA]' : 'text-slate-500'}`}
+                              strokeWidth={1.6}
+                            />
+                            {elegida && (
+                              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0F52BA] text-white">
+                                <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                              </span>
+                            )}
+                          </span>
+                          <span className="mt-2 text-sm font-bold text-[#17243b]">{titulo}</span>
+                          <span className="text-xs text-slate-600">{detalle}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {tipoEntrega === 'envio' && (
+                    <div className="mt-4">
+                      <CamposDireccion
+                        idBase="pedido"
+                        formulario={formularioDireccion}
+                        deshabilitado={enviando}
+                        obligatoria
+                        onUsarIgual={() => enviarSolicitud(true)}
+                      />
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                  )}
+                </fieldset>
 
-          {/* Formulario de contacto / entrega */}
-          {items.length > 0 && (
-            <form id="form-solicitud-wsp" onSubmit={handleSolicitarWhatsApp} className="space-y-3 border-t border-slate-200 pt-4">
-              {!user && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-                  <span>Iniciá sesión para enviar tu pedido.</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeCart();
-                      onIrALogin();
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white"
-                  >
-                    <LogIn className="h-3.5 w-3.5" />
-                    Ingresar
-                  </button>
-                </div>
-              )}
+                <fieldset className="space-y-4">
+                  <legend className="text-lg font-bold text-[#17243b]">Tus datos</legend>
+                  <div>
+                    <label htmlFor="pedido-nombre" className={etiqueta}>
+                      Nombre y apellido
+                    </label>
+                    <input
+                      id="pedido-nombre"
+                      type="text"
+                      autoComplete="name"
+                      required
+                      value={nombre}
+                      onChange={(e) => setNombre(e.target.value)}
+                      placeholder="Ej: Franco Martinez"
+                      className={campo}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="pedido-telefono" className={etiqueta}>
+                      Teléfono de contacto
+                    </label>
+                    <input
+                      id="pedido-telefono"
+                      type="tel"
+                      autoComplete="tel"
+                      required
+                      value={telefono}
+                      onChange={(e) => setTelefono(e.target.value)}
+                      placeholder="Ej: 351 555 1234"
+                      className={campo}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="pedido-notas" className={etiqueta}>
+                      Notas, obra social o consulta{' '}
+                      <span className="font-normal text-slate-500">(opcional)</span>
+                    </label>
+                    <textarea
+                      id="pedido-notas"
+                      rows={2}
+                      value={notas}
+                      onChange={(e) => setNotas(e.target.value)}
+                      placeholder="Ej: Consulto cobertura o receta..."
+                      className={campo}
+                    />
+                  </div>
+                </fieldset>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Nombre y apellido
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Ej: Franco Martinez"
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-                <p className="mt-1 text-xs text-slate-500">
-                  Este nombre se usa para identificar tu pedido.
-                </p>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Teléfono de contacto
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={telefono}
-                  onChange={(e) => setTelefono(e.target.value)}
-                  placeholder="Ej: 351 555 1234"
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <span className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Modalidad
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTipoEntrega('retiro')}
-                    className={`rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
-                      tipoEntrega === 'retiro'
-                        ? 'border-[#0F52BA] bg-[#eaf2ff] text-[#0F52BA]'
-                        : 'border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    Retiro en local
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTipoEntrega('envio')}
-                    className={`rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
-                      tipoEntrega === 'envio'
-                        ? 'border-[#0F52BA] bg-[#eaf2ff] text-[#0F52BA]'
-                        : 'border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    Envío a domicilio
-                  </button>
-                </div>
-              </div>
-
-              {tipoEntrega === 'envio' && (
-                <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Dirección en Córdoba Capital
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={direccionEnvio}
-                    onChange={(e) => setDireccionEnvio(e.target.value)}
-                    placeholder="Calle, número, barrio"
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-base focus:border-[#0F52BA] focus:outline-none"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Notas / Obra social / Consulta (opcional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={notas}
-                  onChange={(e) => setNotas(e.target.value)}
-                  placeholder="Ej: Consulto cobertura o receta..."
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-
-              {errorMsg && (
-                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">
-                  {errorMsg}
-                </p>
-              )}
-            </form>
+                {errorMsg && (
+                  <p role="alert" className="rounded-lg bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">
+                    {errorMsg}
+                  </p>
+                )}
+              </form>
+            </>
           )}
         </div>
 
-        {/* Footer con subtotal y botón WhatsApp */}
+        {/* Total y botón de WhatsApp */}
         {items.length > 0 && (
-          <div className="border-t border-slate-200 bg-slate-50 px-5 py-4 space-y-3">
-            <div className="flex items-center justify-between text-base">
-              <span className="font-medium text-slate-600">Total estimado</span>
-              <span className="text-lg font-extrabold text-slate-900">
+          <div className="shrink-0 border-t border-slate-200 bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-6px_18px_rgba(15,35,68,0.07)] md:px-6">
+            <div className="flex items-baseline justify-between">
+              <span className="text-base font-medium text-slate-600">Total estimado</span>
+              <span className="text-2xl font-extrabold text-[#17243b]">
                 {formatearPesos(subtotalEstimado)}
               </span>
             </div>
-
             <button
               type="submit"
               form="form-solicitud-wsp"
               disabled={enviando}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#0B3F8E] disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-2 flex min-h-13 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#A3D14B] px-4 text-[#14233b] transition hover:bg-[#93c23c] active:bg-[#8fbd38] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <MessageCircle className="h-5 w-5" />
-              {enviando ? 'Registrando...' : 'Solicitar por WhatsApp'}
+              <span className="font-bold">
+                {enviando ? 'Registrando...' : 'Solicitar por WhatsApp'}
+              </span>
             </button>
+            <p className="mt-2 text-center text-xs leading-relaxed text-slate-600">
+              No pagás online. La sucursal te confirma disponibilidad, receta (si aplica) y
+              condiciones. Máx. {MAX_POR_PRODUCTO} unidades por producto.
+            </p>
           </div>
         )}
       </div>

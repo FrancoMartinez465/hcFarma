@@ -188,16 +188,16 @@ export function PasswordRecoveryForm({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="correo@ejemplo.com"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+              className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base text-[#17243b] placeholder:text-slate-500 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
             />
           </div>
           <button
             type="submit"
             disabled={cargando}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 font-bold text-white shadow-lg shadow-[#0F52BA]/20 transition hover:bg-[#0C4296] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0F52BA] px-4 py-3 font-bold text-white transition hover:bg-[#0C4296] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <MailCheck className="h-5 w-5" />
-            {cargando ? 'Enviando...' : 'Enviar código'}
+            <span className="font-bold">{cargando ? 'Enviando...' : 'Enviar código'}</span>
           </button>
         </form>
       ) : paso === 'codigo' ? (
@@ -219,16 +219,16 @@ export function PasswordRecoveryForm({
               value={codigo}
               onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="000000"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-center text-2xl font-extrabold tracking-[0.55em] text-[#17243b] placeholder:text-slate-300 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+              className="w-full rounded-lg border border-slate-300 bg-white px-4 py-4 text-center text-2xl font-extrabold tracking-[0.55em] text-[#17243b] placeholder:text-slate-300 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
             />
           </div>
           <button
             type="submit"
             disabled={cargando}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 font-bold text-white transition hover:bg-[#0C4296] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0F52BA] px-4 py-3 font-bold text-white transition hover:bg-[#0C4296] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShieldCheck className="h-5 w-5" />
-            {cargando ? 'Verificando...' : 'Verificar código'}
+            <span className="font-bold">{cargando ? 'Verificando...' : 'Verificar código'}</span>
           </button>
           <button
             type="button"
@@ -253,7 +253,7 @@ export function PasswordRecoveryForm({
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+              className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base text-[#17243b] transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
             />
           </div>
           <div>
@@ -268,15 +268,17 @@ export function PasswordRecoveryForm({
               minLength={6}
               value={confirmarPassword}
               onChange={(e) => setConfirmarPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+              className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base text-[#17243b] transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
             />
           </div>
           <button
             type="submit"
             disabled={cargando}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 font-bold text-white transition hover:bg-[#0C4296] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0F52BA] px-4 py-3 font-bold text-white transition hover:bg-[#0C4296] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {cargando ? 'Actualizando...' : 'Guardar nueva contraseña'}
+            <span className="font-bold">
+              {cargando ? 'Actualizando...' : 'Guardar nueva contraseña'}
+            </span>
           </button>
         </form>
       )}

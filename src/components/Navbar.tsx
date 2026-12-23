@@ -1,16 +1,19 @@
 import { useRef, useState } from 'react';
 import {
-  ShoppingCart,
+  ShoppingBag,
+  MessageCircle,
   ShieldCheck,
   User,
   LogOut,
   Store,
-  MapPin,
   ChevronDown,
   Settings,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useSucursal } from '../context/SucursalContext';
+import logoHc from '../assets/logo-hc.svg';
+import { BuscadorProductos } from './BuscadorProductos';
 import { SucursalSelector } from './SucursalSelector';
 
 export type RutaApp = 'home' | 'sucursales' | 'login' | 'cuenta' | 'admin';
@@ -18,11 +21,14 @@ export type RutaApp = 'home' | 'sucursales' | 'login' | 'cuenta' | 'admin';
 interface NavbarProps {
   rutaActual: RutaApp;
   onNavigate: (ruta: RutaApp) => void;
+  busqueda: string;
+  onBuscar: (texto: string) => void;
 }
 
-export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
+export function Navbar({ rutaActual, onNavigate, busqueda, onBuscar }: NavbarProps) {
   const { user, perfil, isAdmin, signOut } = useAuth();
   const { totalItems, openCart } = useCart();
+  const { sucursalActiva } = useSucursal();
   const accountMenuRef = useRef<HTMLDetailsElement>(null);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const parteLocalCorreo = user?.email?.split('@')[0]?.toLowerCase();
@@ -79,39 +85,44 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-      <div className="border-b border-[#dbe8f8] bg-[#eef5ff] px-4 py-2 text-center text-sm font-medium text-[#294b78]">
-        <span className="inline-flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-[#0F52BA]" />
-          <span>Tres sucursales en Córdoba Capital</span>
-          <span className="hidden sm:inline text-[#91a5bd]">·</span>
-          <span className="hidden sm:inline">Solicitudes por WhatsApp · Máximo 2 unidades por producto</span>
-        </span>
+      {/* Franja superior: sucursal elegida y condiciones */}
+      <div className="border-b-[3px] border-[#8ABA25] bg-gradient-to-r from-[#0A2F9E] to-[#1F78CF] text-white">
+        <div className="mx-auto flex min-h-10 max-w-7xl items-center justify-between gap-6 md:px-6">
+          <SucursalSelector />
+          <p className="hidden text-sm font-medium md:block">
+            Pedidos por WhatsApp
+            <span className="hidden lg:inline"> · Máximo 2 unidades por producto</span>
+          </p>
+        </div>
       </div>
 
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 lg:px-6">
-        {/* Marca + navegación */}
-        <div className="flex min-w-0 items-center gap-3 xl:gap-8">
-          <button
-            type="button"
-            onClick={() => onNavigate('home')}
-            className="group flex shrink-0 items-center gap-3 text-left"
-          >
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0F52BA] text-lg font-black text-white shadow-sm transition group-hover:bg-[#0B3F8E]">
-              HC
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 md:gap-6 md:px-6 md:py-3.5">
+        <button
+          type="button"
+          onClick={() => onNavigate('home')}
+          aria-label="HC Farma, ir al inicio"
+          className="group flex shrink-0 items-center gap-2.5 text-left md:gap-3"
+        >
+          <img src={logoHc} alt="" className="h-11 w-11 md:h-14 md:w-14" />
+          <div>
+            <span className="block text-2xl font-extrabold leading-none tracking-tight text-[#0B0230] transition group-hover:text-[#0F52BA] md:text-3xl md:leading-none">
+              Farma
             </span>
-            <div>
-              <span className="block text-xl font-extrabold leading-tight tracking-tight text-[#14233b] transition group-hover:text-[#0F52BA]">
-                HC Farma
-              </span>
-              <span className="block text-sm font-medium text-slate-500">Farmacias en Córdoba</span>
-            </div>
-          </button>
+            <span className="mt-1 block text-xs font-medium leading-none text-slate-600 md:text-sm md:leading-none">Farmacias en Córdoba</span>
+          </div>
+        </button>
 
-          <nav className="hidden items-center gap-2 xl:flex">
+        <div className="hidden min-w-0 flex-1 md:block">
+          <BuscadorProductos valor={busqueda} onBuscar={onBuscar} />
+        </div>
+
+        {/* Navegación + acciones */}
+        <div className="flex max-w-full shrink-0 items-center gap-1.5 sm:gap-3">
+          <nav className="hidden items-center gap-1 xl:flex">
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className={`rounded-lg px-4 py-2.5 text-base font-semibold transition ${
+              className={`rounded-lg px-3 py-2.5 font-semibold transition ${
                 rutaActual === 'home'
                   ? 'bg-[#eaf2ff] text-[#0F52BA]'
                   : 'text-slate-600 hover:bg-slate-50 hover:text-[#0F52BA]'
@@ -122,24 +133,28 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
             <button
               type="button"
               onClick={() => onNavigate('sucursales')}
-              className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-base font-semibold transition ${
+              className={`flex items-center gap-2 rounded-lg px-3 py-2.5 font-semibold transition ${
                 rutaActual === 'sucursales'
                   ? 'bg-[#eaf2ff] text-[#0F52BA]'
                   : 'text-slate-600 hover:bg-slate-50 hover:text-[#0F52BA]'
               }`}
             >
               <Store className="h-4 w-4" />
-              Sucursales y horarios
+              Sucursales
             </button>
           </nav>
-        </div>
 
-        {/* Selector de sucursal + acciones */}
-        <div className="flex max-w-full items-center gap-1.5 sm:gap-3">
-          <div className="hidden lg:block">
-            <SucursalSelector />
-          </div>
-
+          {sucursalActiva && (
+            <a
+              href={`https://wa.me/${sucursalActiva.whatsapp.replace(/\D/g, '')}`}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Escribir por WhatsApp a ${sucursalActiva.nombre}`}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#eef6dc] text-[#4d6d1c] transition active:bg-[#dcebbd] md:hidden"
+            >
+              <MessageCircle className="h-5 w-5" />
+            </a>
+          )}
           {user ? (
             <details ref={accountMenuRef} className="group relative">
               <summary aria-label={`Cuenta de ${nombreUsuario}`} title={nombreUsuario} className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#24344c] transition hover:border-[#c5d8f3] hover:bg-slate-50 sm:h-11 sm:w-[150px] sm:justify-center sm:gap-1 sm:px-2 [&::-webkit-details-marker]:hidden">
@@ -206,23 +221,23 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
               type="button"
               onClick={() => onNavigate('login')}
               aria-label="Ingresar"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#24344c] transition hover:border-[#0F52BA] hover:text-[#0F52BA] sm:h-11 sm:w-[150px] sm:gap-1 sm:px-2"
+              className="hidden h-11 w-[150px] items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-sm font-semibold text-[#24344c] transition hover:border-[#0F52BA] hover:text-[#0F52BA] md:flex"
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#eaf2ff] text-[#0F52BA]">
                 <User className="h-4 w-4" />
               </span>
-              <span className="hidden sm:inline">Ingresar</span>
+              <span>Ingresar</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={openCart}
-            aria-label={`Carrito${totalItems > 0 ? `, ${totalItems} productos` : ''}`}
-            className="relative flex items-center gap-2 rounded-xl bg-[#0F52BA] px-3 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0B3F8E] sm:px-4"
+            aria-label={`Mi pedido${totalItems > 0 ? `, ${totalItems} productos` : ''}`}
+            className="relative hidden items-center gap-2 min-h-11 rounded-lg bg-[#A3D14B] px-4 text-sm font-bold text-[#14233b] transition hover:bg-[#93c23c] md:flex"
           >
-            <ShoppingCart className="h-4 w-4" />
-            <span className="hidden sm:inline">Carrito</span>
+            <ShoppingBag className="h-5 w-5" />
+            <span className="font-bold">Mi pedido</span>
             {totalItems > 0 && (
               <span className="rounded-full bg-white px-2 py-0.5 text-xs font-extrabold text-[#0F52BA]">
                 {totalItems}
@@ -232,12 +247,8 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-7xl px-4 pb-3 lg:hidden">
-        <SucursalSelector mobile />
-      </div>
-
-      {/* Navegación móvil */}
-      <nav className="flex gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-2 xl:hidden">
+      {/* Navegación en tablets; en celulares se usa MobileTabBar */}
+      <nav className="hidden gap-2 border-t border-slate-100 bg-slate-50/80 px-6 py-1.5 md:flex xl:hidden">
         <button
           type="button"
           onClick={() => onNavigate('home')}

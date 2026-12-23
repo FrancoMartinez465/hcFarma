@@ -84,7 +84,20 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
     return () => window.clearInterval(timerId);
   }, [slides.length]);
 
-  if (slides.length === 0) return null;
+  if (slides.length === 0) {
+    return (
+      <section
+        aria-label="Bienvenida"
+        className="-mx-4 flex min-h-48 flex-col justify-center bg-gradient-to-r from-[#0B3F8E] to-[#4f93d8] px-6 py-8 text-white md:mx-0 md:min-h-80 md:rounded-2xl md:px-20"
+      >
+        <p className="text-lg font-semibold">Bienvenido a</p>
+        <h2 className="text-3xl font-extrabold leading-tight md:text-5xl">HC Farma</h2>
+        <p className="mt-2 max-w-[18rem] text-sm leading-relaxed text-blue-50 md:max-w-md md:text-lg">
+          Armá tu pedido y coordinalo por WhatsApp con tu sucursal.
+        </p>
+      </section>
+    );
+  }
 
   const indiceActual = indice % slides.length;
   const actual = slides[indiceActual];
@@ -121,7 +134,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
       onTouchCancel={() => {
         touchStart.current = null;
       }}
-      className="relative isolate min-h-72 touch-pan-y select-none overflow-hidden rounded-3xl bg-[#10213a] text-white shadow-lg sm:min-h-96"
+      className="relative isolate -mx-4 min-h-[17.5rem] touch-pan-y select-none overflow-hidden bg-gradient-to-r from-[#0B3F8E] to-[#4f93d8] text-white md:mx-0 md:min-h-[25rem] md:rounded-2xl"
     >
       <div
         key={actual.id}
@@ -137,12 +150,12 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
           alt={actual.titulo}
           className={
             actual.esProducto
-              ? 'absolute inset-y-0 right-0 h-full w-[62%] object-contain p-6 sm:w-[48%] sm:p-10'
+              ? 'absolute right-4 top-1/2 h-40 w-[34%] -translate-y-1/2 rounded-2xl bg-white object-contain p-2 md:right-20 md:h-52 md:w-52 md:rounded-3xl md:p-5 lg:right-24 lg:h-72 lg:w-72 xl:right-32 xl:h-80 xl:w-80'
               : 'absolute inset-0 h-full w-full object-cover'
           }
         />
       ) : (
-        <div aria-hidden="true" className="absolute inset-y-0 right-0 flex w-[55%] items-center justify-center bg-[#1a3457] sm:w-[45%]">
+        <div aria-hidden="true" className="absolute inset-y-0 right-0 hidden w-[45%] items-center justify-center md:flex">
           <div className="relative flex h-48 w-36 rotate-3 flex-col items-center rounded-2xl border border-white/60 bg-white p-3 text-center text-[#173354] shadow-2xl sm:h-60 sm:w-44">
             <div className="w-full rounded-lg bg-[#0F52BA] py-2 text-sm font-black text-white">
               HC FARMA
@@ -156,22 +169,32 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
           </div>
         </div>
       )}
-      <div className="absolute inset-0 z-0 bg-gradient-to-r from-[#10213a] via-[#10213a]/95 to-[#10213a]/20" />
-      <div className="relative z-10 flex min-h-72 w-[88%] max-w-3xl flex-col justify-center py-10 pl-16 pr-2 sm:min-h-96 sm:px-20">
-        <span className="mb-4 inline-flex w-fit items-center gap-2 rounded-full bg-white/15 px-3.5 py-2 text-sm font-bold uppercase tracking-wide text-white">
+      <div
+        className={
+          actual.esProducto
+            ? 'hidden'
+            : 'absolute inset-0 z-0 bg-gradient-to-r from-[#0B3F8E] via-[#0B3F8E]/80 to-[#0B3F8E]/10'
+        }
+      />
+      <div className="relative z-10 flex min-h-[17.5rem] w-[62%] max-w-3xl flex-col justify-center pb-9 pl-5 pt-5 md:min-h-[25rem] md:w-[60%] md:pb-12 md:pl-20 md:pr-6 md:pt-10">
+        <span className="mb-2 inline-flex w-fit items-center gap-2 rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold md:mb-4 md:px-3.5 md:py-2 md:text-sm uppercase tracking-wide text-white">
           <Tag className="h-4 w-4" />
           {actual.etiqueta}
         </span>
-        <h2 className="max-w-2xl text-2xl font-extrabold leading-tight sm:text-4xl">
+        <h2 className="line-clamp-3 max-w-2xl text-xl font-extrabold leading-tight md:text-2xl lg:text-3xl xl:text-4xl">
           {actual.titulo}
         </h2>
         {actual.subtitulo && (
-          <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">
+          <p
+            className={`mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-blue-50 md:mt-3 md:text-base lg:text-lg ${
+              actual.esProducto ? 'max-md:hidden' : ''
+            }`}
+          >
             {actual.subtitulo}
           </p>
         )}
         {actual.precio && (
-          <p className="mt-3 text-xl font-extrabold text-white sm:text-2xl">
+          <p className="mt-1.5 text-2xl font-extrabold text-white md:mt-3 md:text-3xl xl:text-4xl">
             {actual.precio}
           </p>
         )}
@@ -180,17 +203,17 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
             href={actual.linkUrl}
             target="_blank"
             rel="noreferrer"
-            className="mt-5 inline-flex min-h-12 w-fit items-center rounded-xl bg-white px-5 py-3 text-base font-bold text-[#10213a] transition hover:bg-slate-100"
+            className="mt-3 inline-flex min-h-11 w-fit items-center rounded-bl-2xl rounded-tr-2xl bg-white px-5 py-2 text-sm font-bold text-[#0B3F8E] transition hover:bg-slate-100 md:mt-6 md:min-h-12 md:px-8 md:text-base"
           >
-            Ver promoción
+            <span className="text-sm font-bold md:text-base">Ver promoción</span>
           </a>
         ) : onVerOfertas ? (
           <button
             type="button"
             onClick={onVerOfertas}
-            className="mt-5 inline-flex min-h-12 w-fit items-center rounded-xl bg-white px-5 py-3 text-base font-bold text-[#10213a] transition hover:bg-slate-100"
+            className="mt-3 inline-flex min-h-11 w-fit items-center rounded-bl-2xl rounded-tr-2xl bg-white px-5 py-2 text-sm font-bold text-[#0B3F8E] transition hover:bg-slate-100 md:mt-6 md:min-h-12 md:px-8 md:text-base"
           >
-            Ver ofertas
+            <span className="text-sm font-bold md:text-base">Ver ofertas</span>
           </button>
         ) : null}
       </div>

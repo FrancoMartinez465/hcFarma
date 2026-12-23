@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -11,7 +11,15 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { PasswordRecoveryForm } from '../components/PasswordRecoveryForm';
+import { FondoMarca } from '../components/FondoMarca';
+import logoHc from '../assets/logo-hc.svg';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
+
+const VENTAJAS = [
+  { icono: PackageCheck, texto: 'Consultá disponibilidad por sucursal' },
+  { icono: MessageCircle, texto: 'Coordiná tu solicitud por WhatsApp' },
+  { icono: MapPin, texto: 'Elegí entre nuestras tres sucursales' },
+];
 
 interface LoginPageProps {
   onSuccess: () => void;
@@ -31,6 +39,11 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // El campo del código aparece arriba: evita que quede tapado por el encabezado en celulares
+  useEffect(() => {
+    if (pasoVerificacion) window.scrollTo(0, 0);
+  }, [pasoVerificacion]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,67 +185,51 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     }
   };
 
-  return (
-    <main className="relative isolate mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
-      <div className="pointer-events-none absolute inset-x-10 top-16 -z-10 mx-auto h-72 max-w-5xl rounded-full bg-[#dbeafe]/70 blur-3xl" />
-      <div className="grid overflow-hidden rounded-[2rem] border border-slate-200/80 bg-white shadow-2xl shadow-[#14233b]/10 lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative overflow-hidden bg-gradient-to-br from-[#14233b] via-[#183b6b] to-[#0F52BA] px-7 py-9 text-white sm:px-10 sm:py-12 lg:px-12">
-          <div className="relative z-10">
-            <div className="mb-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-sm font-semibold text-blue-50 shadow-sm backdrop-blur">
-              <Shield className="h-4 w-4 text-[#b8d2fa]" />
-              Portal de clientes
-            </div>
-            <p className="mb-3 text-sm font-bold uppercase tracking-[0.16em] text-[#b8d2fa]">
-              Farmacias en Córdoba Capital
-            </p>
-            <h2 className="max-w-lg text-3xl font-extrabold leading-tight sm:text-4xl">
-              {modoRecuperacion
-                ? 'Recuperá el acceso a tu cuenta.'
-                : modoRegistro
-                ? 'Tu farmacia de confianza, más cerca.'
-                : 'Tus productos y solicitudes, en un solo lugar.'}
-            </h2>
-            <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-300 sm:text-lg">
-              {modoRecuperacion
-                ? 'Verificá tu correo y elegí una contraseña nueva de forma segura.'
-                : modoRegistro
-                ? 'Creá tu cuenta para guardar tus datos y hacer tus consultas de forma más simple.'
-                : 'Ingresá para guardar tus datos de contacto y consultar el historial de tus solicitudes.'}
-            </p>
+  const titulo = modoRecuperacion
+    ? 'Recuperá el acceso a tu cuenta'
+    : modoRegistro
+    ? 'Tu farmacia de confianza, más cerca'
+    : 'Tus productos y solicitudes, en un solo lugar';
 
-            <div className="mt-9 space-y-4">
-              <div className="flex items-center gap-3 text-base text-slate-200">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
-                  <PackageCheck className="h-5 w-5 text-[#b8d2fa]" />
-                </span>
-                Consultá disponibilidad por sucursal
-              </div>
-              <div className="flex items-center gap-3 text-base text-slate-200">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
-                  <MessageCircle className="h-5 w-5 text-[#b8d2fa]" />
-                </span>
-                Coordiná tu solicitud por WhatsApp
-              </div>
-              <div className="flex items-center gap-3 text-base text-slate-200">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
-                  <MapPin className="h-5 w-5 text-[#b8d2fa]" />
-                </span>
-                Elegí entre nuestras sucursales
-              </div>
-            </div>
+  return (
+    <main className="mx-auto w-full max-w-6xl md:px-6 md:py-12">
+      <div className="overflow-hidden bg-white md:rounded-3xl md:shadow-[0_24px_60px_rgba(10,47,158,0.16)] lg:grid lg:min-h-[40rem] lg:grid-cols-2">
+        {/* Panel de marca */}
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#0A2F9E] to-[#1F78CF] text-white">
+          <FondoMarca className="bottom-0 right-0 h-full w-56 lg:w-80" />
+          <div className="relative flex h-full flex-col px-5 pb-16 pt-7 md:px-10 md:pt-10 lg:justify-center lg:py-12 lg:pr-20">
+            <img
+              src={logoHc}
+              alt="HC Farma"
+              className="hidden h-24 w-24 rounded-2xl bg-white p-3 lg:block"
+            />
+            <h2 className="max-w-[17rem] text-2xl font-extrabold leading-tight md:max-w-md lg:mt-8 lg:text-4xl">
+              {titulo}
+            </h2>
+            <ul className="mt-8 hidden space-y-5 lg:block">
+              {VENTAJAS.map(({ icono: Icono, texto }) => (
+                <li key={texto} className="flex items-center gap-3.5 text-lg text-blue-50">
+                  <Icono className="h-6 w-6 shrink-0 text-[#b9e35f]" strokeWidth={1.8} />
+                  {texto}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="absolute -bottom-28 -right-24 h-72 w-72 rounded-full border-[36px] border-white/[0.04]" />
-          <div className="absolute -bottom-10 -right-8 h-44 w-44 rounded-full border border-white/[0.08]" />
+          {/* Corte en diagonal con la línea verde del cartel */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-11 bg-[#8ABA25] [clip-path:polygon(0_100%,100%_0,100%_100%)] lg:inset-y-0 lg:left-auto lg:right-0 lg:h-auto lg:w-16 lg:[clip-path:polygon(100%_0,100%_100%,0_100%)]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 -bottom-1.5 h-11 bg-white [clip-path:polygon(0_100%,100%_0,100%_100%)] lg:inset-y-0 lg:-right-2 lg:left-auto lg:h-auto lg:w-16 lg:[clip-path:polygon(100%_0,100%_100%,0_100%)]"
+          />
         </section>
 
-        <section className="bg-white px-6 py-8 sm:px-10 sm:py-11 lg:px-12">
-          <div className="mx-auto max-w-md">
-            <div className="mb-6">
-              <span className="inline-flex items-center gap-2 rounded-full bg-[#eaf2ff] px-3 py-1.5 text-sm font-bold text-[#0F52BA]">
-                <Shield className="h-4 w-4" />
-                Acceso seguro a tu cuenta
-              </span>
-              <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl">
+        <section className="relative px-5 pb-10 pt-4 md:px-10 lg:flex lg:flex-col lg:justify-center lg:py-12">
+          <div className="mx-auto w-full max-w-md">
+            <div className={modoRecuperacion ? 'sr-only' : 'mb-6'}>
+              <h1 className="text-2xl font-extrabold tracking-tight text-[#17243b] md:text-3xl">
                 {modoRecuperacion
                   ? 'Recuperá tu contraseña'
                   : pasoVerificacion
@@ -241,7 +238,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     ? 'Creá tu cuenta'
                     : 'Hola de nuevo'}
               </h1>
-              <p className="mt-2 text-base leading-relaxed text-slate-600">
+              <p className="mt-1 text-base leading-relaxed text-slate-600">
                 {modoRecuperacion
                   ? 'Te guiaremos para validar tu correo y crear una nueva contraseña.'
                   : pasoVerificacion
@@ -253,7 +250,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             </div>
 
             {!pasoVerificacion && !modoRecuperacion && (
-              <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1.5" role="group" aria-label="Tipo de acceso">
+              <div className="mb-6 grid grid-cols-2 border-b border-slate-200" role="group" aria-label="Tipo de acceso">
                 <button
                   type="button"
                   aria-pressed={!modoRegistro}
@@ -262,13 +259,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     setErrorMsg(null);
                     setMensaje(null);
                   }}
-                  className={`rounded-lg px-3 py-2.5 text-sm font-bold transition ${
+                  className={`-mb-px min-h-12 cursor-pointer border-b-[3px] px-3 transition ${
                     !modoRegistro
-                      ? 'bg-white text-[#0F52BA] shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'border-[#8ABA25] text-[#0F52BA]'
+                      : 'border-transparent text-slate-600 hover:text-[#0F52BA]'
                   }`}
                 >
-                  Iniciar sesión
+                  <span className="font-bold">Iniciar sesión</span>
                 </button>
                 <button
                   type="button"
@@ -278,13 +275,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     setErrorMsg(null);
                     setMensaje(null);
                   }}
-                  className={`rounded-lg px-3 py-2.5 text-sm font-bold transition ${
+                  className={`-mb-px min-h-12 cursor-pointer border-b-[3px] px-3 transition ${
                     modoRegistro
-                      ? 'bg-white text-[#0F52BA] shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'border-[#8ABA25] text-[#0F52BA]'
+                      : 'border-transparent text-slate-600 hover:text-[#0F52BA]'
                   }`}
                 >
-                  Crear cuenta
+                  <span className="font-bold">Crear cuenta</span>
                 </button>
               </div>
             )}
@@ -324,14 +321,14 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     onChange={(e) => setCodigoVerificacion(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="000000"
                     aria-describedby="verification-code-help"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-center text-2xl font-extrabold tracking-[0.55em] text-[#17243b] placeholder:text-slate-300 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-4 py-4 text-center text-2xl font-extrabold tracking-[0.55em] text-[#17243b] placeholder:text-slate-300 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
                   />
                   <p id="verification-code-help" className="mt-2 text-sm text-slate-500">
                     El código tiene 6 números y puede tardar unos minutos en llegar.
                   </p>
                 </div>
               ) : modoRegistro && (
-                <>
+                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="login-name" className="mb-1.5 block text-sm font-bold text-slate-700">
                       Nombre
@@ -339,12 +336,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     <input
                       id="login-name"
                       type="text"
-                      autoComplete="name"
+                      autoComplete="given-name"
                       required
                       value={nombre}
                       onChange={(e) => setNombre(e.target.value)}
                       placeholder="Franco"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base text-[#17243b] placeholder:text-slate-500 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
                     />
                   </div>
                   <div>
@@ -359,10 +356,10 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       value={apellido}
                       onChange={(e) => setApellido(e.target.value)}
                       placeholder="Martinez"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base text-[#17243b] placeholder:text-slate-500 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
                     />
                   </div>
-                </>
+                </div>
               )}
 
               {!pasoVerificacion && (
@@ -379,7 +376,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="correo@ejemplo.com"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base text-[#17243b] placeholder:text-slate-500 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
                     />
                   </div>
 
@@ -397,7 +394,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder={modoRegistro ? 'Al menos 6 caracteres' : 'Tu contraseña'}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-12 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 pr-12 text-base text-[#17243b] placeholder:text-slate-500 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
                       />
                       <button
                         type="button"
@@ -409,6 +406,20 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       </button>
                     </div>
                   </div>
+
+                  {!modoRegistro && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModoRecuperacion(true);
+                        setErrorMsg(null);
+                        setMensaje(null);
+                      }}
+                      className="-my-2 ml-auto flex min-h-11 cursor-pointer items-center text-[#0F52BA] hover:underline"
+                    >
+                      <span className="text-sm font-semibold">Olvidé mi contraseña</span>
+                    </button>
+                  )}
 
                   {modoRegistro && (
                     <div>
@@ -425,7 +436,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                           value={confirmarPassword}
                           onChange={(e) => setConfirmarPassword(e.target.value)}
                           placeholder="Repetí tu contraseña"
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-12 text-base text-[#17243b] placeholder:text-slate-400 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 pr-12 text-base text-[#17243b] placeholder:text-slate-500 transition focus:border-[#0F52BA] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0F52BA]/10"
                         />
                         <button
                           type="button"
@@ -456,22 +467,22 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               <button
                 type="submit"
                 disabled={cargando}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 text-base font-bold text-white shadow-lg shadow-[#0F52BA]/20 transition hover:-translate-y-0.5 hover:bg-[#0C4296] hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0F52BA] px-4 py-3 text-base font-bold text-white transition hover:bg-[#0C4296] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {pasoVerificacion ? (
                   <>
                     <Shield className="h-5 w-5" />
-                    {cargando ? 'Verificando código...' : 'Verificar cuenta'}
+                    <span className="font-bold">{cargando ? 'Verificando código...' : 'Verificar cuenta'}</span>
                   </>
                 ) : modoRegistro ? (
                   <>
                     <UserPlus className="h-5 w-5" />
-                    {cargando ? 'Creando cuenta...' : 'Crear cuenta'}
+                    <span className="font-bold">{cargando ? 'Creando cuenta...' : 'Crear cuenta'}</span>
                   </>
                 ) : (
                   <>
                     <LogIn className="h-5 w-5" />
-                    {cargando ? 'Ingresando...' : 'Iniciar sesión'}
+                    <span className="font-bold">{cargando ? 'Ingresando...' : 'Iniciar sesión'}</span>
                   </>
                 )}
               </button>
@@ -503,27 +514,9 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     </button>
                   </div>
                 ) : (
-                  <div>
-                    <div className="mt-5 flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-relaxed text-slate-600">
-                      <Shield className="mt-0.5 h-5 w-5 shrink-0 text-[#68891e]" />
-                      <span>
-                        Tus datos se usan para gestionar tu cuenta y facilitar tus consultas en nuestras sucursales.
-                      </span>
-                    </div>
-                    {!modoRegistro && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModoRecuperacion(true);
-                          setErrorMsg(null);
-                          setMensaje(null);
-                        }}
-                        className="mt-4 text-sm font-bold text-[#0F52BA] transition hover:text-[#0B3F8E] hover:underline"
-                      >
-                        Olvidé mi contraseña
-                      </button>
-                    )}
-                  </div>
+                  <p className="mt-4 text-center text-xs leading-relaxed text-slate-600">
+                    Usamos tus datos para gestionar tu cuenta y tus consultas en nuestras sucursales.
+                  </p>
                 )}
               </>
             )}

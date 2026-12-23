@@ -138,7 +138,7 @@ export function ProductDetailModal({
 
         <div className="grid md:grid-cols-2">
           <div className="p-4 sm:p-7">
-            <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-2xl bg-[#f2f6fb]">
+            <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-2xl bg-white md:border md:border-slate-200">
               {imagenes.length > 0 ? (
                 <img
                   src={imagenes[indiceImagen]}
@@ -234,13 +234,13 @@ export function ProductDetailModal({
                   {formatearPesos(precio)}
                 </p>
               )}
-              <p className={`text-3xl font-extrabold ${tieneOferta ? 'text-red-600' : 'text-[#17243b]'}`}>
+              <p className={`text-3xl font-extrabold text-[#17243b]`}>
                 {formatearPesos(
                   tieneOferta ? precioOferta ?? precio : precio
                 )}
               </p>
               {tieneOferta && (
-                <span className="mt-1 inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">
+                <span className="mt-1 inline-flex rounded-md bg-[#c8232c] px-2 py-1 text-xs font-bold text-white">
                   Precio de oferta
                 </span>
               )}
