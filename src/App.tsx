@@ -10,6 +10,7 @@ import { SucursalesPage } from './pages/SucursalesPage';
 import { LoginPage } from './pages/LoginPage';
 import { MiCuentaPage } from './pages/MiCuentaPage';
 import { AdminPage } from './pages/AdminPage';
+import logoHc from './assets/logo-hc.svg';
 import { MapPin, MessageCircle, ShieldCheck, Store } from 'lucide-react';
 
 function ContenidoApp() {
@@ -42,8 +43,8 @@ function ContenidoApp() {
         <div className="mx-auto grid max-w-7xl gap-7 px-5 py-9 sm:px-6 md:grid-cols-3 md:gap-8 md:py-12">
           <div className="md:rounded-2xl md:border md:border-white/10 md:bg-white/5 md:p-5 md:backdrop-blur-sm">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F52BA] text-base font-black text-white shadow-lg shadow-[#0F52BA]/40">
-                HC
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white">
+                <img src={logoHc} alt="" className="h-9 w-9" />
               </span>
               <div>
                 <p className="text-xl font-extrabold tracking-tight">HC Farma</p>

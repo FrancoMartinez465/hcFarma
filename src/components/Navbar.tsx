@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   ShoppingCart,
+  MessageCircle,
   ShieldCheck,
   User,
   LogOut,
@@ -11,6 +12,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useSucursal } from '../context/SucursalContext';
+import logoHc from '../assets/logo-hc.svg';
 import { SucursalSelector } from './SucursalSelector';
 
 export type RutaApp = 'home' | 'sucursales' | 'login' | 'cuenta' | 'admin';
@@ -23,6 +26,7 @@ interface NavbarProps {
 export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
   const { user, perfil, isAdmin, signOut } = useAuth();
   const { totalItems, openCart } = useCart();
+  const { sucursalActiva } = useSucursal();
   const accountMenuRef = useRef<HTMLDetailsElement>(null);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const parteLocalCorreo = user?.email?.split('@')[0]?.toLowerCase();
@@ -80,15 +84,15 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
       {/* Franja superior en celulares: sucursal elegida y si está abierta */}
-      <div className="min-h-10 bg-[#0B3F8E] text-white md:hidden">
+      <div className="min-h-10 border-b-[3px] border-[#8ABA25] bg-gradient-to-r from-[#0A2F9E] to-[#1F78CF] text-white md:hidden">
         <SucursalSelector variante="franja" />
       </div>
 
-      <div className="hidden border-b border-[#dbe8f8] bg-[#eef5ff] px-4 py-2 text-center text-sm font-medium text-[#294b78] md:block">
+      <div className="hidden border-b-[3px] border-[#8ABA25] bg-gradient-to-r from-[#0A2F9E] to-[#1F78CF] px-4 py-2 text-center text-sm font-medium text-white md:block">
         <span className="inline-flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-[#0F52BA]" />
+          <MapPin className="h-4 w-4" />
           <span>Tres sucursales en Córdoba Capital</span>
-          <span className="hidden sm:inline text-[#91a5bd]">·</span>
+          <span className="hidden sm:inline text-blue-200">·</span>
           <span className="hidden sm:inline">Solicitudes por WhatsApp · Máximo 2 unidades por producto</span>
         </span>
       </div>
@@ -99,16 +103,15 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className="group flex shrink-0 items-center gap-3 text-left"
+            aria-label="HC Farma, ir al inicio"
+            className="group flex shrink-0 items-center gap-2.5 text-left md:gap-3"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F52BA] text-base md:h-12 md:w-12 md:rounded-2xl md:text-lg font-black text-white shadow-sm transition group-hover:bg-[#0B3F8E]">
-              HC
-            </span>
+            <img src={logoHc} alt="" className="h-11 w-11 md:h-14 md:w-14" />
             <div>
-              <span className="block text-lg font-extrabold leading-tight md:text-xl tracking-tight text-[#14233b] transition group-hover:text-[#0F52BA]">
-                HC Farma
+              <span className="block text-2xl font-extrabold leading-none tracking-tight text-[#0B0230] transition group-hover:text-[#0F52BA] md:text-3xl md:leading-none">
+                Farma
               </span>
-              <span className="block text-xs font-medium text-slate-500 md:text-sm">Farmacias en Córdoba</span>
+              <span className="mt-1 block text-xs font-medium leading-none text-slate-600 md:text-sm md:leading-none">Farmacias en Córdoba</span>
             </div>
           </button>
 
@@ -141,6 +144,17 @@ export function Navbar({ rutaActual, onNavigate }: NavbarProps) {
 
         {/* Selector de sucursal + acciones */}
         <div className="flex max-w-full items-center gap-1.5 sm:gap-3">
+          {sucursalActiva && (
+            <a
+              href={`https://wa.me/${sucursalActiva.whatsapp.replace(/\D/g, '')}`}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Escribir por WhatsApp a ${sucursalActiva.nombre}`}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#eef6dc] text-[#4d6d1c] transition active:bg-[#dcebbd] md:hidden"
+            >
+              <MessageCircle className="h-5 w-5" />
+            </a>
+          )}
           <div className="hidden lg:block">
             <SucursalSelector />
           </div>
