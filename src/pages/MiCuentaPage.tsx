@@ -7,14 +7,9 @@ import { formatearPesos } from '../lib/whatsapp';
 import type { PedidoItemResumen, PedidoResumen } from '../types/database';
 import { PasswordRecoveryForm } from '../components/PasswordRecoveryForm';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
-import { validarDireccionCordoba } from '../lib/addressValidation';
-import {
-  direccionHabitualVacia,
-  formatearDireccionHabitual,
-  parsearDireccionHabitual,
-  type DireccionHabitual,
-} from '../lib/address';
-import type { ResultadoValidacionDireccion } from '../lib/addressValidation';
+import { formatearDireccionHabitual } from '../lib/address';
+import { CamposDireccion } from '../components/CamposDireccion';
+import { useDireccion } from '../hooks/useDireccion';
 
 interface PedidoConItems extends PedidoResumen {
   items: PedidoItemResumen[];
@@ -25,13 +20,11 @@ export function MiCuentaPage() {
   const { sucursales, sucursalActiva } = useSucursal();
 
   const [nombre, setNombre] = useState('');
-  const [direccion, setDireccion] = useState<DireccionHabitual>(direccionHabitualVacia);
+  const formularioDireccion = useDireccion(perfil?.direccion_habitual ?? null);
   const [sucursalId, setSucursalId] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [avisoGuardado, setAvisoGuardado] = useState<string | null>(null);
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
-  const [avisoValidacionDireccion, setAvisoValidacionDireccion] =
-    useState<ResultadoValidacionDireccion | null>(null);
   const [subiendoAvatar, setSubiendoAvatar] = useState(false);
   const [avisoAvatar, setAvisoAvatar] = useState<string | null>(null);
   const [errorAvatar, setErrorAvatar] = useState<string | null>(null);
@@ -45,22 +38,6 @@ export function MiCuentaPage() {
 
   const [pedidos, setPedidos] = useState<PedidoConItems[]>([]);
   const [cargandoPedidos, setCargandoPedidos] = useState(true);
-  const hayDatosDireccion = Boolean(
-    direccion.calle.trim() ||
-      direccion.numero.trim() ||
-      direccion.barrio.trim() ||
-      direccion.codigoPostal.trim() ||
-      direccion.referencias.trim()
-  );
-
-  const actualizarCampoDireccion = <K extends keyof DireccionHabitual,>(
-    campo: K,
-    valor: string
-  ) => {
-    setDireccion((actual) => ({ ...actual, [campo]: valor }));
-    setAvisoValidacionDireccion(null);
-    setErrorGuardado(null);
-  };
 
   useEffect(() => {
     const nombrePerfil = perfil?.nombre?.trim() ?? '';
@@ -81,7 +58,6 @@ export function MiCuentaPage() {
           ? nombreMetadata
           : ''
     );
-    setDireccion(parsearDireccionHabitual(perfil?.direccion_habitual ?? null));
     setSucursalId(perfil?.sucursal_preferida_id || sucursalActiva?.id || '');
   }, [perfil, user, sucursalActiva]);
 
@@ -137,26 +113,18 @@ export function MiCuentaPage() {
     };
   }, [user]);
 
-  const guardarPerfil = async () => {
+  const guardarPerfil = async (usarDireccionIgual = false) => {
     if (!user) return;
-    const direccionFormateada = hayDatosDireccion
-      ? formatearDireccionHabitual(direccion)
-      : '';
     setGuardando(true);
     setAvisoGuardado(null);
     setErrorGuardado(null);
-    setAvisoValidacionDireccion(null);
 
     try {
-      if (direccionFormateada) {
-        const resultado = await validarDireccionCordoba(direccion);
-        if (
-          !resultado.coincidenciaExacta ||
-          (direccion.barrio.trim() && !resultado.barrioCoincide)
-        ) {
-          setAvisoValidacionDireccion(resultado);
-          return;
-        }
+      let direccionFormateada = '';
+      if (formularioDireccion.tieneDatos) {
+        const comprobada = await formularioDireccion.comprobar(usarDireccionIgual);
+        if (!comprobada) return;
+        direccionFormateada = formatearDireccionHabitual(comprobada);
       }
 
       const { error } = await supabase.from('perfiles').upsert(
@@ -364,101 +332,16 @@ export function MiCuentaPage() {
                 Completá la ubicación para facilitar la entrega.
               </p>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
-              <div className="sm:col-span-4">
-                <label htmlFor="account-address-street" className="mb-1.5 block text-sm font-medium text-slate-600">
-                  Calle o avenida
-                </label>
-                <input
-                  id="account-address-street"
-                  type="text"
-                  autoComplete="address-line1"
-                  required={hayDatosDireccion}
-                  value={direccion.calle}
-                  onChange={(event) => actualizarCampoDireccion('calle', event.target.value)}
-                  placeholder="Ej.: Avenida Colón"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="account-address-number" className="mb-1.5 block text-sm font-medium text-slate-600">
-                  Número
-                </label>
-                <input
-                  id="account-address-number"
-                  type="text"
-                  inputMode="numeric"
-                  required={hayDatosDireccion}
-                  value={direccion.numero}
-                  onChange={(event) => actualizarCampoDireccion('numero', event.target.value)}
-                  placeholder="513"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label htmlFor="account-address-neighborhood" className="mb-1.5 block text-sm font-medium text-slate-600">
-                  Barrio <span className="font-normal text-slate-400">(opcional)</span>
-                </label>
-                <input
-                  id="account-address-neighborhood"
-                  type="text"
-                  autoComplete="address-level3"
-                  value={direccion.barrio}
-                  onChange={(event) => actualizarCampoDireccion('barrio', event.target.value)}
-                  placeholder="Ej.: Alberdi"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label htmlFor="account-address-locality" className="mb-1.5 block text-sm font-medium text-slate-600">
-                  Localidad
-                </label>
-                <input
-                  id="account-address-locality"
-                  type="text"
-                  autoComplete="address-level2"
-                  required={hayDatosDireccion}
-                  value={direccion.localidad}
-                  onChange={(event) => actualizarCampoDireccion('localidad', event.target.value)}
-                  placeholder="Córdoba Capital"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label htmlFor="account-address-postcode" className="mb-1.5 block text-sm font-medium text-slate-600">
-                  Código postal <span className="font-normal text-slate-400">(opcional)</span>
-                </label>
-                <input
-                  id="account-address-postcode"
-                  type="text"
-                  autoComplete="postal-code"
-                  value={direccion.codigoPostal}
-                  onChange={(event) =>
-                    actualizarCampoDireccion('codigoPostal', event.target.value)
-                  }
-                  placeholder="Ej.: X5000"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label htmlFor="account-address-reference" className="mb-1.5 block text-sm font-medium text-slate-600">
-                  Piso, departamento o referencia <span className="font-normal text-slate-400">(opcional)</span>
-                </label>
-                <input
-                  id="account-address-reference"
-                  type="text"
-                  autoComplete="address-line3"
-                  value={direccion.referencias}
-                  onChange={(event) =>
-                    actualizarCampoDireccion('referencias', event.target.value)
-                  }
-                  placeholder="Piso 2, departamento B"
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base focus:border-[#0F52BA] focus:outline-none"
-                />
-              </div>
-            </div>
+            <CamposDireccion
+              idBase="cuenta"
+              formulario={formularioDireccion}
+              deshabilitado={guardando}
+              obligatoria={formularioDireccion.tieneDatos}
+              conCodigoPostal
+              onUsarIgual={() => guardarPerfil(true)}
+            />
             <p className="mt-4 border-t border-[#dbe8f8] pt-3 text-xs leading-relaxed text-slate-500">
-              Validamos calle y altura con Georef. El barrio se comprueba por separado y queda como referencia para la entrega.{' '}
+              Comprobamos la calle y la altura con{' '}
               <a
                 href="https://datos.gob.ar/"
                 target="_blank"
@@ -467,15 +350,7 @@ export function MiCuentaPage() {
               >
                 Georef
               </a>
-              {' · '}
-              <a
-                href="https://www.openstreetmap.org/copyright"
-                target="_blank"
-                rel="noreferrer"
-                className="font-semibold text-[#0F52BA] underline"
-              >
-                OpenStreetMap
-              </a>
+              , el servicio de direcciones del Estado, y el barrio con la lista de Córdoba Capital.
             </p>
           </div>
 
@@ -506,46 +381,6 @@ export function MiCuentaPage() {
             <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-base font-semibold text-red-700">
               {errorGuardado}
             </p>
-          )}
-
-          {avisoValidacionDireccion && (
-            <div role="alert" className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-              {!avisoValidacionDireccion.coincidenciaExacta && (
-                <p className="font-semibold">
-                  {avisoValidacionDireccion.consultaDisponible
-                    ? 'Georef no encontró una coincidencia exacta para esta calle y altura.'
-                    : 'No pudimos consultar Georef en este momento.'}
-                </p>
-              )}
-              {direccion.barrio.trim() && !avisoValidacionDireccion.barrioCoincide && (
-                <p className="font-semibold">
-                  {avisoValidacionDireccion.consultaBarrioDisponible
-                    ? `No encontramos “${direccion.barrio.trim()}” como barrio de Córdoba Capital.`
-                    : 'No pudimos verificar el barrio en este momento.'}
-                </p>
-              )}
-              <p>La dirección no se guardó. Revisá los datos indicados y volvé a intentar.</p>
-              {avisoValidacionDireccion.sugerencias.length > 0 && (
-                <div>
-                  <p className="mb-1 font-semibold">Calles parecidas en Córdoba Capital:</p>
-                  <ul className="list-inside list-disc space-y-1">
-                    {avisoValidacionDireccion.sugerencias.map((sugerencia) => (
-                      <li key={sugerencia}>{sugerencia}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {avisoValidacionDireccion.sugerenciasBarrio.length > 0 && (
-                <div>
-                  <p className="mb-1 font-semibold">Barrios parecidos:</p>
-                  <ul className="list-inside list-disc space-y-1">
-                    {avisoValidacionDireccion.sugerenciasBarrio.map((sugerencia) => (
-                      <li key={sugerencia}>{sugerencia}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
           )}
 
           <button

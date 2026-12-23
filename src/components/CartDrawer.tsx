@@ -16,7 +16,10 @@ import {
 import { MAX_POR_PRODUCTO, getPrecioEfectivo, useCart } from '../context/CartContext';
 import { useSucursal } from '../context/SucursalContext';
 import { useAuth } from '../context/AuthContext';
+import { useDireccion } from '../hooks/useDireccion';
+import { CamposDireccion } from './CamposDireccion';
 import { FondoMarca } from './FondoMarca';
+import { formatearDireccionHabitual } from '../lib/address';
 import { supabase } from '../lib/supabase';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { construirUrlWhatsApp, formatearPesos } from '../lib/whatsapp';
@@ -93,7 +96,7 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [tipoEntrega, setTipoEntrega] = useState<'retiro' | 'envio'>('retiro');
-  const [direccionEnvio, setDireccionEnvio] = useState('');
+  const formularioDireccion = useDireccion(user ? (perfil?.direccion_habitual ?? null) : null);
   const [notas, setNotas] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -107,7 +110,6 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
     if (!user) {
       setNombre('');
       setTelefono('');
-      setDireccionEnvio('');
       setNotas('');
       setTipoEntrega('retiro');
       return;
@@ -115,12 +117,10 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
 
     const nombrePerfil = perfil?.nombre?.trim() || '';
     const telefonoPerfil = perfil?.telefono?.trim() || '';
-    const direccionPerfil = perfil?.direccion_habitual?.trim() || '';
 
     setNombre(nombrePerfil || nombreSugeridoDesdeUsuario(user));
     setTelefono(telefonoPerfil);
-    setDireccionEnvio(direccionPerfil);
-  }, [perfil?.direccion_habitual, perfil?.nombre, perfil?.telefono, user]);
+  }, [perfil?.nombre, perfil?.telefono, user]);
 
   if (!isOpen) return null;
 
@@ -133,8 +133,7 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
     closeCart();
   };
 
-  const handleSolicitarWhatsApp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const enviarSolicitud = async (usarDireccionIgual = false) => {
     setErrorMsg(null);
 
     if (!user) {
@@ -157,19 +156,21 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
       return;
     }
 
-    if (tipoEntrega === 'envio' && !direccionEnvio.trim()) {
-      setErrorMsg('Ingresá la dirección de envío en Córdoba.');
-      return;
-    }
-
     setEnviando(true);
     try {
+      let direccionEnvio: string | undefined;
+      if (tipoEntrega === 'envio') {
+        const comprobada = await formularioDireccion.comprobar(usarDireccionIgual);
+        if (!comprobada) return;
+        direccionEnvio = formatearDireccionHabitual(comprobada);
+      }
+
       await supabase.from('perfiles').upsert(
         {
           user_id: user.id,
           nombre: nombre.trim(),
           telefono: telefono.trim(),
-          direccion_habitual: direccionEnvio.trim() || null,
+          direccion_habitual: direccionEnvio ?? perfil?.direccion_habitual ?? null,
           sucursal_preferida_id: sucursalActiva.id,
         },
         { onConflict: 'user_id' }
@@ -186,7 +187,7 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
         p_cliente_nombre: nombre.trim(),
         p_cliente_telefono: telefono.trim(),
         p_tipo_entrega: tipoEntrega,
-        p_direccion_envio: tipoEntrega === 'envio' ? direccionEnvio.trim() : null,
+        p_direccion_envio: direccionEnvio ?? null,
         p_notas: notas.trim() || null,
         p_items: payloadItems,
       });
@@ -208,7 +209,7 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
         clienteNombre: nombre.trim(),
         clienteTelefono: telefono.trim(),
         tipoEntrega,
-        direccionEnvio: tipoEntrega === 'envio' ? direccionEnvio.trim() : undefined,
+        direccionEnvio,
         notas: notas.trim() || undefined,
         items,
         totalEstimado: Number(resultado.total_estimado ?? subtotalEstimado),
@@ -229,6 +230,11 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
     } finally {
       setEnviando(false);
     }
+  };
+
+  const handleSolicitarWhatsApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await enviarSolicitud();
   };
 
   const campo =
@@ -459,17 +465,12 @@ export function CartDrawer({ onIrALogin, onVerProductos }: CartDrawerProps) {
                   </div>
                   {tipoEntrega === 'envio' && (
                     <div className="mt-4">
-                      <label htmlFor="pedido-direccion" className={etiqueta}>
-                        Dirección en Córdoba Capital
-                      </label>
-                      <input
-                        id="pedido-direccion"
-                        type="text"
-                        required
-                        value={direccionEnvio}
-                        onChange={(e) => setDireccionEnvio(e.target.value)}
-                        placeholder="Calle, número, barrio"
-                        className={campo}
+                      <CamposDireccion
+                        idBase="pedido"
+                        formulario={formularioDireccion}
+                        deshabilitado={enviando}
+                        obligatoria
+                        onUsarIgual={() => enviarSolicitud(true)}
                       />
                     </div>
                   )}

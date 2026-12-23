@@ -5,6 +5,8 @@ export interface DireccionHabitual {
   localidad: string;
   codigoPostal: string;
   referencias: string;
+  /** Partes que el cliente confirmó aunque no se pudieron comprobar. */
+  sinVerificar: string;
 }
 
 export const direccionHabitualVacia = (): DireccionHabitual => ({
@@ -14,6 +16,7 @@ export const direccionHabitualVacia = (): DireccionHabitual => ({
   localidad: 'Córdoba Capital',
   codigoPostal: '',
   referencias: '',
+  sinVerificar: '',
 });
 
 export function parsearDireccionHabitual(valor: string | null): DireccionHabitual {
@@ -23,7 +26,7 @@ export function parsearDireccionHabitual(valor: string | null): DireccionHabitua
 
   const campos = texto.split(' · ');
   const tieneFormatoEstructurado = campos.some((campo) =>
-    /^(calle|número|barrio|localidad|cp|referencias):/i.test(campo.trim())
+    /^(calle|número|barrio|localidad|cp|referencias|sin verificar):/i.test(campo.trim())
   );
 
   if (tieneFormatoEstructurado) {
@@ -39,6 +42,7 @@ export function parsearDireccionHabitual(valor: string | null): DireccionHabitua
       if (etiqueta === 'localidad') direccion.localidad = contenido;
       if (etiqueta === 'cp') direccion.codigoPostal = contenido;
       if (etiqueta === 'referencias') direccion.referencias = contenido;
+      if (etiqueta === 'sin verificar') direccion.sinVerificar = contenido;
     }
     return direccion;
   }
@@ -63,6 +67,7 @@ export function formatearDireccionHabitual(direccion: DireccionHabitual): string
     direccion.localidad.trim() ? `Localidad: ${direccion.localidad.trim()}` : '',
     direccion.codigoPostal.trim() ? `CP: ${direccion.codigoPostal.trim()}` : '',
     direccion.referencias.trim() ? `Referencias: ${direccion.referencias.trim()}` : '',
+    direccion.sinVerificar ? `Sin verificar: ${direccion.sinVerificar}` : '',
   ].filter(Boolean);
 
   return partes.join(' · ');
