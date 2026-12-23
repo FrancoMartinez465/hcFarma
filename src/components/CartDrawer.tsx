@@ -87,6 +87,11 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
   const [notas, setNotas] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [solicitudEnviada, setSolicitudEnviada] = useState<{
+    userId: string;
+    url: string;
+    sucursal: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -108,6 +113,15 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
   }, [perfil?.direccion_habitual, perfil?.nombre, perfil?.telefono, user]);
 
   if (!isOpen) return null;
+
+  // Solo se muestra a quien la envió y mientras no arme un carrito nuevo.
+  const solicitudVisible =
+    items.length === 0 && solicitudEnviada?.userId === user?.id ? solicitudEnviada : null;
+
+  const handleCerrar = () => {
+    setSolicitudEnviada(null);
+    closeCart();
+  };
 
   const handleSolicitarWhatsApp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,8 +204,13 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
         totalEstimado: Number(resultado.total_estimado ?? subtotalEstimado),
       });
 
+      // El carrito se vacía igual, pero queda el enlace por si se bloquea la ventana.
+      setSolicitudEnviada({
+        userId: user.id,
+        url: urlWhatsApp,
+        sucursal: sucursalActiva.nombre,
+      });
       clearCart();
-      closeCart();
       window.open(urlWhatsApp, '_blank', 'noopener,noreferrer');
     } catch (err) {
       setErrorMsg(
@@ -217,7 +236,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
           </div>
           <button
             type="button"
-            onClick={closeCart}
+            onClick={handleCerrar}
             aria-label="Cerrar carrito"
             className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-white md:h-auto md:w-auto md:p-1.5 md:text-slate-500 md:hover:bg-slate-100"
           >
@@ -238,7 +257,24 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
             </p>
           </div>
 
-          {items.length === 0 ? (
+          {solicitudVisible ? (
+            <div role="status" className="space-y-4 py-8 text-center">
+              <p className="text-lg font-bold text-slate-900">Tu solicitud quedó registrada</p>
+              <p className="text-base text-slate-600">
+                Falta enviar el mensaje a {solicitudVisible.sucursal}. Si WhatsApp no se abrió
+                solo, tocá el botón.
+              </p>
+              <a
+                href={solicitudVisible.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#0B3F8E]"
+              >
+                <MessageCircle className="h-5 w-5" />
+                Abrir WhatsApp
+              </a>
+            </div>
+          ) : items.length === 0 ? (
             <div className="py-12 text-center text-base text-slate-500">
               Todavía no agregaste productos a tu lista.
             </div>

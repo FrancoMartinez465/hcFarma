@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   PackagePlus,
   ImagePlus,
@@ -16,6 +17,7 @@ import { useSucursal } from '../context/SucursalContext';
 import { supabase } from '../lib/supabase';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
+import { agruparRenglonesPdf, decodificarCsv, parsearPrecio } from '../lib/importacion';
 import type {
   Categoria,
   PedidoItemResumen,
@@ -24,6 +26,8 @@ import type {
   ProductoAdmin,
   Promocion,
 } from '../types/database';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface FilaImportacion {
   codigo: string;
@@ -722,16 +726,11 @@ export function AdminPage() {
       const marcaVal = String(r.marca ?? r.MARCA ?? '').trim() || undefined;
       const barrasVal =
         String(r.codigo_barras ?? r.ean ?? r.EAN ?? '').trim() || undefined;
-      const rawPrecio = String(
-        r.precio ?? r.PRECIO ?? r.importe ?? r.valor ?? ''
-      )
-        .replace(/\$/g, '')
-        .replace(/\./g, '')
-        .replace(',', '.')
-        .trim();
-      const precioNum = Number(rawPrecio);
+      const precioNum = parsearPrecio(
+        r.precio ?? r.PRECIO ?? r.importe ?? r.valor
+      );
 
-      if (codigoVal && !Number.isNaN(precioNum) && precioNum >= 0) {
+      if (codigoVal && precioNum !== null) {
         parsed.push({
           codigo: codigoVal,
           nombre: nombreVal || `Producto ${codigoVal}`,
@@ -752,23 +751,18 @@ export function AdminPage() {
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
       const textContent = await page.getTextContent();
-      const linea = textContent.items
-        .map((item) => ('str' in item ? item.str : ''))
-        .join(' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const renglones = agruparRenglonesPdf(
+        textContent.items.filter((item) => 'str' in item)
+      );
 
-      // Busca patrn: CODIGO ... NOMBRE ... PRECIO (ej: 4006000003870 Protector Solar 19800,00)
-      const match = linea.match(/^(\d{4,15})\s+(.+?)\s+([\d.,]+)$/);
-      if (match) {
+      // Cada renglón: CODIGO NOMBRE PRECIO (ej: 4006000003870 Protector Solar $ 19.800,00)
+      for (const renglon of renglones) {
+        const match = renglon.match(/^(\d{4,15})\s+(.+?)\s+\$?\s*(\d[\d.,]*)$/);
+        if (!match) continue;
         const [, cod, desc, precStr] = match;
-        const precioNum = Number(precStr.replace(/\./g, '').replace(',', '.'));
-        if (!Number.isNaN(precioNum) && precioNum >= 0) {
-          extraidas.push({
-            codigo: cod.trim(),
-            nombre: desc.trim(),
-            precio: precioNum,
-          });
+        const precioNum = parsearPrecio(precStr);
+        if (precioNum !== null) {
+          extraidas.push({ codigo: cod, nombre: desc.trim(), precio: precioNum });
         }
       }
     }
@@ -781,6 +775,7 @@ export function AdminPage() {
     if (!file) return;
     setErrorMsg(null);
     setStatusMsg(null);
+    setFilasPreview([]);
 
     try {
       const nombreLower = file.name.toLowerCase();
@@ -794,7 +789,10 @@ export function AdminPage() {
         }
       } else {
         const buffer = await file.arrayBuffer();
-        const workbook = XLSX.read(buffer, { type: 'array' });
+        // En CSV se lee como texto: SheetJS interpreta "1234,50" como 123450.
+        const workbook = nombreLower.endsWith('.csv')
+          ? XLSX.read(decodificarCsv(buffer), { type: 'string', raw: true })
+          : XLSX.read(buffer, { type: 'array' });
         const hoja = workbook.Sheets[workbook.SheetNames[0]];
         const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(hoja);
         setFilasPreview(parsearFilasDesdeObjetos(jsonRows));
