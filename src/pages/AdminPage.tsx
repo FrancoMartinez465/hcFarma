@@ -939,7 +939,7 @@ export function AdminPage() {
                   onClick={limpiarFormProducto}
                   className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
                 >
-                  Cancelar edicin
+                  Cancelar edicion
                 </button>
               )}
             </div>

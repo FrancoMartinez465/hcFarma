@@ -86,7 +86,6 @@ function ContenidoApp() {
     </div>
   );
 }
-
 export function App() {
   return (
     <AuthProvider>

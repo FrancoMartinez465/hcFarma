@@ -12,21 +12,21 @@ function nombreCortoSucursal(nombre: string, slug: string): string {
   const nombreNormalizado = nombre.toLowerCase();
 
   if (slugNormalizado.includes('gandhi') || nombreNormalizado.includes('gandhi')) {
-    return 'gandhi';
+    return 'Gandhi';
   }
   if (
     slugNormalizado.includes('ruta-20') ||
     slugNormalizado.includes('ruta20') ||
     nombreNormalizado.includes('ruta 20')
   ) {
-    return 'ruta 20';
+    return 'Ruta 20';
   }
   if (
     slugNormalizado.includes('san-martin') ||
     slugNormalizado.includes('sanmartin') ||
     nombreNormalizado.includes('san martin')
   ) {
-    return 'san martin';
+    return 'San Martin';
   }
 
   return nombre.replace(/^hc\s*farma\s*/i, '').trim() || nombre;
