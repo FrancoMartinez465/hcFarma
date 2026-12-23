@@ -4,6 +4,7 @@ import {
   Droplets,
   HandHeart,
   Palette,
+  SprayCan,
   Tag,
   type LucideIcon,
 } from 'lucide-react';
@@ -13,8 +14,6 @@ import { PromoCarousel } from '../components/PromoCarousel';
 import { CategoryCircles, type CirculoCategoria } from '../components/CategoryCircles';
 import { Beneficios } from '../components/Beneficios';
 import { BuscadorProductos } from '../components/BuscadorProductos';
-import { FiltroSucursal } from '../components/FiltroSucursal';
-import { IconoPerfume } from '../components/IconoPerfume';
 import { ProductCard } from '../components/ProductCard';
 import type { Categoria, ProductoPublico } from '../types/database';
 
@@ -42,7 +41,7 @@ const PALABRAS_SECCION: Record<FiltroSeccion, string[]> = {
 const ICONOS_SECCION: Record<FiltroSeccion, LucideIcon> = {
   dermocosmetica: Droplets,
   maquillaje: Palette,
-  fragancia: IconoPerfume,
+  fragancia: SprayCan,
   'cuidado-personal': HandHeart,
 };
 
@@ -68,20 +67,16 @@ interface HomePageProps {
 }
 
 export function HomePage({ busqueda, onBuscar }: HomePageProps) {
-  const { sucursales, sucursalActiva, loading: loadingSucursal, selectSucursal } = useSucursal();
+  const { sucursalActiva, loading: loadingSucursal } = useSucursal();
 
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [productos, setProductos] = useState<ProductoPublico[]>([]);
-  const [disponibilidad, setDisponibilidad] = useState<{
-    sucursalId: string;
-    mapa: DisponibilidadMapa;
-  } | null>(null);
+  const [disponiblesMap, setDisponiblesMap] = useState<DisponibilidadMapa>({});
   const [loadingCatalogo, setLoadingCatalogo] = useState(true);
 
   const [categoriaSeleccionada, setCategoriaSeleccionada] =
     useState<SeccionCatalogo>('todas');
   const [soloOfertas, setSoloOfertas] = useState(false);
-  const [soloSucursal, setSoloSucursal] = useState(false);
   const catalogoRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -126,17 +121,13 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
         for (const row of data ?? []) {
           mapa[row.producto_id] = Boolean(row.disponible);
         }
-        setDisponibilidad({ sucursalId: sucursalActiva.id, mapa });
+        setDisponiblesMap(mapa);
       });
 
     return () => {
       mounted = false;
     };
   }, [sucursalActiva]);
-
-  // Al cambiar de sucursal se descarta la disponibilidad de la anterior.
-  const disponiblesMap =
-    disponibilidad?.sucursalId === sucursalActiva?.id ? disponibilidad?.mapa : undefined;
 
   const productosOferta = useMemo(
     () => productos.filter(esProductoEnOferta),
@@ -188,12 +179,21 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
     [categoriasPorSeccion, nombreCategoriaPorId]
   );
 
+  // Foto representativa de cada sección: la del primer producto que tenga imagen
+  const imagenPorSeccion = useMemo(() => {
+    const imagenes = new Map<SeccionCatalogo, string | null>();
+    for (const { value } of SECCIONES_CATALOGO) {
+      if (value === 'todas') continue;
+      const conFoto = productos.find((p) => p.imagen_url && perteneceASeccion(p, value));
+      imagenes.set(value, conFoto?.imagen_url ?? null);
+    }
+    return imagenes;
+  }, [productos, perteneceASeccion]);
+
   const productosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
 
     return productos.filter((p) => {
-      if (soloSucursal && !disponiblesMap?.[p.id]) return false;
-
       // La búsqueda recorre todo el catálogo, sin importar la sección elegida
       if (q) {
         return (
@@ -216,16 +216,14 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
     busqueda,
     categoriaSeleccionada,
     soloOfertas,
-    soloSucursal,
-    disponiblesMap,
     perteneceASeccion,
   ]);
 
   // Ordenar primero los disponibles en la sucursal activa
   const productosOrdenados = useMemo(() => {
     return [...productosFiltrados].sort((a, b) => {
-      const dispA = disponiblesMap?.[a.id] ? 1 : 0;
-      const dispB = disponiblesMap?.[b.id] ? 1 : 0;
+      const dispA = disponiblesMap[a.id] ? 1 : 0;
+      const dispB = disponiblesMap[b.id] ? 1 : 0;
       return dispB - dispA;
     });
   }, [productosFiltrados, disponiblesMap]);
@@ -241,16 +239,11 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
     setSoloOfertas(ofertas);
   };
 
-  // El pedido va a la sucursal activa: filtrar por una también la elige.
-  const elegirSucursal = (sucursalId: string | null) => {
-    setSoloSucursal(sucursalId !== null);
-    if (sucursalId && sucursalId !== sucursalActiva?.id) void selectSucursal(sucursalId);
-  };
-
   const circulos: CirculoCategoria[] = [
     {
       id: 'todas',
       label: 'Todo',
+      imagenUrl: null,
       icono: LayoutGrid,
       activa: categoriaSeleccionada === 'todas' && !soloOfertas,
       onSelect: () => elegirCirculo('todas'),
@@ -258,6 +251,7 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
     {
       id: 'ofertas',
       label: 'Ofertas',
+      imagenUrl: null,
       icono: Tag,
       activa: soloOfertas,
       onSelect: () => elegirCirculo('todas', true),
@@ -269,6 +263,7 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
             {
               id: value,
               label,
+              imagenUrl: imagenPorSeccion.get(value) ?? null,
               icono: ICONOS_SECCION[value],
               activa: categoriaSeleccionada === value && !soloOfertas,
               onSelect: () => elegirCirculo(value),
@@ -303,29 +298,20 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
       )}
 
       <section ref={catalogoRef} className="scroll-mt-28 space-y-4 md:scroll-mt-40 md:space-y-6">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center justify-between gap-4">
-              <h1 className="text-base font-bold text-[#17243b] md:text-2xl">{tituloCatalogo}</h1>
-              {!buscando && circuloActivo?.id !== 'todas' && (
-                <button
-                  type="button"
-                  onClick={() => elegirCirculo('todas')}
-                  className="min-h-11 shrink-0 cursor-pointer rounded-lg px-1 text-[#0F52BA] hover:underline"
-                >
-                  <span className="text-sm font-semibold md:text-base">Ver todo</span>
-                </button>
-              )}
-            </div>
-            {sucursales.length > 1 && (
-              <FiltroSucursal
-                sucursales={sucursales}
-                elegidaId={soloSucursal ? (sucursalActiva?.id ?? null) : null}
-                onElegir={elegirSucursal}
-              />
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-base font-bold text-[#17243b] md:text-2xl">{tituloCatalogo}</h1>
+            {!buscando && circuloActivo?.id !== 'todas' && (
+              <button
+                type="button"
+                onClick={() => elegirCirculo('todas')}
+                className="min-h-11 shrink-0 cursor-pointer rounded-lg px-1 text-[#0F52BA] hover:underline"
+              >
+                <span className="text-sm font-semibold md:text-base">Ver todo</span>
+              </button>
             )}
           </div>
 
-          {loadingCatalogo || loadingSucursal || (soloSucursal && !disponiblesMap) ? (
+          {loadingCatalogo || loadingSucursal ? (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
               {Array.from({ length: 8 }).map((_, idx) => (
                 <div
@@ -345,7 +331,6 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
                   onBuscar('');
                   setCategoriaSeleccionada('todas');
                   setSoloOfertas(false);
-                  setSoloSucursal(false);
                 }}
                 className="min-h-11 cursor-pointer rounded-xl bg-[#0F52BA] px-4 py-2 text-sm font-bold text-white shadow-sm"
               >
@@ -358,7 +343,7 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
                 <ProductCard
                   key={prod.id}
                   producto={prod}
-                  disponibleEnSucursal={Boolean(disponiblesMap?.[prod.id])}
+                  disponibleEnSucursal={Boolean(disponiblesMap[prod.id])}
                   nombreSucursal={sucursalActiva?.nombre ?? 'la sucursal'}
                   nombreCategoria={
                     nombreCategoriaPorId.get(prod.categoria_id ?? '') ?? 'Sin categoria'

@@ -14,7 +14,7 @@ import { useCart } from '../context/CartContext';
 import { useSucursal } from '../context/SucursalContext';
 import logoHc from '../assets/logo-hc.svg';
 import { BuscadorProductos } from './BuscadorProductos';
-import { EstadoSucursal } from './EstadoSucursal';
+import { SucursalSelector } from './SucursalSelector';
 
 export type RutaApp = 'home' | 'sucursales' | 'login' | 'cuenta' | 'admin';
 
@@ -88,7 +88,7 @@ export function Navbar({ rutaActual, onNavigate, busqueda, onBuscar }: NavbarPro
       {/* Franja superior: sucursal elegida y condiciones */}
       <div className="border-b-[3px] border-[#8ABA25] bg-gradient-to-r from-[#0A2F9E] to-[#1F78CF] text-white">
         <div className="mx-auto flex min-h-10 max-w-7xl items-center justify-between gap-6 md:px-6">
-          <EstadoSucursal />
+          <SucursalSelector />
           <p className="hidden text-sm font-medium md:block">
             Pedidos por WhatsApp
             <span className="hidden lg:inline"> · Máximo 2 unidades por producto</span>

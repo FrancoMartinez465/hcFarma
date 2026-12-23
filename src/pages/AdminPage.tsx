@@ -17,7 +17,6 @@ import { useSucursal } from '../context/SucursalContext';
 import { supabase } from '../lib/supabase';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
-import { esImagenVertical } from '../lib/imagenes';
 import { agruparRenglonesPdf, decodificarCsv, parsearPrecio } from '../lib/importacion';
 import type {
   Categoria,
@@ -92,7 +91,6 @@ export function AdminPage() {
   const [nuevaPromoImagenUrl, setNuevaPromoImagenUrl] = useState('');
   const [promoImagenLocal, setPromoImagenLocal] = useState<string | null>(null);
   const [errorVistaPreviaPromo, setErrorVistaPreviaPromo] = useState(false);
-  const [promoVertical, setPromoVertical] = useState(false);
   const [subiendoPromoImagen, setSubiendoPromoImagen] = useState(false);
   const [promoLinkUrl, setPromoLinkUrl] = useState('');
   const [guardandoPromo, setGuardandoPromo] = useState(false);
@@ -1299,7 +1297,7 @@ export function AdminPage() {
                     {subiendoPromoImagen ? 'Subiendo imagen⬦' : 'Seleccionar imagen'}
                   </span>
                   <span className="mt-0.5 block text-xs text-slate-500">
-                    Apaisada: ocupa todo el banner. Vertical: se ve entera al costado del texto
+                    Formato apaisado recomendado para el carrusel
                   </span>
                 </span>
               </label>
@@ -1331,12 +1329,7 @@ export function AdminPage() {
                     src={promoImagenLocal || promoImagenUrl.trim()}
                     alt={promoTitulo.trim() || 'Vista previa de promocin'}
                     onError={() => setErrorVistaPreviaPromo(true)}
-                    onLoad={(e) => setPromoVertical(esImagenVertical(e.currentTarget))}
-                    className={
-                      promoVertical
-                        ? 'absolute right-4 top-1/2 z-[1] max-h-[90%] max-w-[42%] -translate-y-1/2 rounded-md'
-                        : 'absolute inset-0 h-full w-full object-cover'
-                    }
+                    className="absolute inset-0 h-full w-full object-cover"
                   />
                 ) : (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-300">
@@ -1349,11 +1342,7 @@ export function AdminPage() {
                   </div>
                 )}
                 <div className="absolute inset-0 bg-gradient-to-r from-[#10213a] via-[#10213a]/80 to-[#10213a]/15" />
-                <div
-                  className={`relative flex h-full flex-col justify-center p-4 text-white ${
-                    promoVertical ? 'w-[56%]' : ''
-                  }`}
-                >
+                <div className="relative flex h-full flex-col justify-center p-4 text-white">
                   <span className="mb-2 inline-flex w-fit rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
                     Promocin
                   </span>
