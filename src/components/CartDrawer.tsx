@@ -268,7 +268,7 @@ export function CartDrawer({ onIrALogin }: CartDrawerProps) {
                 href={solicitudVisible.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F52BA] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#0B3F8E]"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#A3D14B] px-4 py-3 text-base font-bold text-[#14233b] transition active:bg-[#8fbd38] md:rounded-xl md:bg-[#0F52BA] md:text-white md:shadow-sm md:hover:bg-[#0B3F8E]"
               >
                 <MessageCircle className="h-5 w-5" />
                 Abrir WhatsApp
