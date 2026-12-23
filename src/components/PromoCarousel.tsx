@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Tag } from 'lucide-react';
 import { getPrecioEfectivo } from '../context/CartContext';
 import { formatearPesos } from '../lib/whatsapp';
 import { supabase } from '../lib/supabase';
+import { esImagenVertical } from '../lib/imagenes';
+import { FondoMarca } from './FondoMarca';
+import { PromoAmpliada } from './PromoAmpliada';
 import type { ProductoPublico, Promocion } from '../types/database';
 
 interface PromoCarouselProps {
@@ -15,16 +19,25 @@ interface PromoSlide {
   titulo: string;
   subtitulo: string | null;
   imagenUrl: string | null;
+  imagenesExtra: string[];
   linkUrl: string | null;
   etiqueta: string;
   precio?: string;
   esProducto: boolean;
 }
 
+const claseBoton =
+  'mt-3 inline-flex min-h-11 w-fit cursor-pointer items-center rounded-lg bg-[#A3D14B] px-4 text-[#14233b] transition hover:bg-[#93c23c] md:mt-6 md:min-h-12 md:px-8';
+const claseTextoBoton = 'text-sm font-bold md:text-base';
+
 export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselProps) {
   const [promos, setPromos] = useState<Promocion[]>([]);
   const [indice, setIndice] = useState(0);
   const [direccion, setDireccion] = useState<'siguiente' | 'anterior'>('siguiente');
+  // Se sabe recién al cargar la imagen; hasta entonces no se muestra.
+  const [verticales, setVerticales] = useState<Record<string, boolean>>({});
+  const [ampliada, setAmpliada] = useState<PromoSlide | null>(null);
+  const cerrarAmpliada = useCallback(() => setAmpliada(null), []);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -48,6 +61,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
       titulo: promo.titulo,
       subtitulo: promo.subtitulo,
       imagenUrl: promo.imagen_url,
+      imagenesExtra: promo.imagenes_urls ?? [],
       linkUrl: promo.link_url,
       etiqueta: 'Promoción',
       esProducto: false,
@@ -63,6 +77,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
         titulo: producto.nombre,
         subtitulo: producto.descripcion,
         imagenUrl: producto.imagen_url,
+        imagenesExtra: [],
         linkUrl: null,
         etiqueta: tieneRebaja ? 'Oferta' : 'Promo 2x1',
         precio: tieneRebaja ? formatearPesos(getPrecioEfectivo(producto)) : undefined,
@@ -101,6 +116,10 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
 
   const indiceActual = indice % slides.length;
   const actual = slides[indiceActual];
+  const orientacionConocida = actual.id in verticales;
+  // Los afiches verticales se ven completos al costado; las fotos apaisadas, de fondo.
+  const esAfiche = !actual.esProducto && Boolean(actual.imagenUrl) && verticales[actual.id];
+  const tituloLargo = actual.titulo.length > 32;
   const anterior = () => {
     setDireccion('anterior');
     setIndice((prev) => (prev - 1 + slides.length) % slides.length);
@@ -134,7 +153,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
       onTouchCancel={() => {
         touchStart.current = null;
       }}
-      className="relative isolate -mx-4 min-h-[17.5rem] touch-pan-y select-none overflow-hidden bg-gradient-to-r from-[#0B3F8E] to-[#4f93d8] text-white md:mx-0 md:min-h-[25rem] md:rounded-2xl"
+      className="relative isolate -mx-4 min-h-[17.5rem] touch-pan-y select-none overflow-hidden bg-[#e8f0fb] md:mx-0 md:min-h-[25rem] md:rounded-2xl"
     >
       <div
         key={actual.id}
@@ -144,79 +163,101 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
             : 'animate-[promo-in-left_420ms_ease-out]'
         }`}
       >
-      {actual.imagenUrl ? (
-        <img
-          src={actual.imagenUrl}
-          alt={actual.titulo}
-          className={
-            actual.esProducto
-              ? 'absolute right-4 top-1/2 h-40 w-[34%] -translate-y-1/2 rounded-2xl bg-white object-contain p-2 md:right-20 md:h-52 md:w-52 md:rounded-3xl md:p-5 lg:right-24 lg:h-72 lg:w-72 xl:right-32 xl:h-80 xl:w-80'
-              : 'absolute inset-0 h-full w-full object-cover'
-          }
-        />
-      ) : (
-        <div aria-hidden="true" className="absolute inset-y-0 right-0 hidden w-[45%] items-center justify-center md:flex">
-          <div className="relative flex h-48 w-36 rotate-3 flex-col items-center rounded-2xl border border-white/60 bg-white p-3 text-center text-[#173354] shadow-2xl sm:h-60 sm:w-44">
-            <div className="w-full rounded-lg bg-[#0F52BA] py-2 text-sm font-black text-white">
-              HC FARMA
-            </div>
-            <div className="my-auto flex h-24 w-20 items-center justify-center rounded-xl border-2 border-[#cbdcf1] bg-[#f3f7fd]">
-              <Tag className="h-10 w-10 text-[#0F52BA]" />
-            </div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#5c791b]">
-              Oferta destacada
-            </span>
+        {/* Fondo: el mismo afiche desenfocado, para que el banner tome sus colores */}
+        {esAfiche && actual.imagenUrl && (
+          <img
+            src={actual.imagenUrl}
+            alt=""
+            className="absolute inset-y-0 right-0 h-full w-[62%] origin-top-left scale-[2.4] object-cover object-top blur-2xl"
+          />
+        )}
+
+        {actual.imagenUrl && actual.esProducto && (
+          <div className="absolute inset-y-0 right-0 flex w-[46%] items-center justify-center py-5 pl-5 pr-3 md:py-8 md:pl-10 md:pr-20">
+            <img
+              src={actual.imagenUrl}
+              alt={actual.titulo}
+              className="max-h-full max-w-full rounded-xl object-contain mix-blend-multiply"
+            />
           </div>
+        )}
+
+        {actual.imagenUrl && !actual.esProducto && (
+          <img
+            src={actual.imagenUrl}
+            alt={actual.titulo}
+            onLoad={(event) => {
+              const vertical = esImagenVertical(event.currentTarget);
+              setVerticales((previas) => ({ ...previas, [actual.id]: vertical }));
+            }}
+            onClick={esAfiche ? () => setAmpliada(actual) : undefined}
+            className={
+              esAfiche
+                ? 'absolute right-3 top-1/2 z-20 max-h-[15.5rem] max-w-[42%] -translate-y-1/2 cursor-zoom-in rounded-xl shadow-2xl ring-4 ring-white/80 md:right-[23%] md:max-h-[17rem] md:max-w-[34%] md:translate-x-1/2 md:rounded-2xl lg:max-h-[21rem]'
+                : `absolute inset-0 h-full w-full object-cover ${orientacionConocida ? '' : 'opacity-0'}`
+            }
+          />
+        )}
+
+        {!actual.imagenUrl && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-y-0 right-0 flex w-[46%] items-center justify-center text-[#0F52BA]"
+          >
+            <Tag className="h-20 w-20 md:h-32 md:w-32" strokeWidth={1.2} />
+          </div>
+        )}
+
+        {/* Panel de marca con el corte diagonal verde del cartel de la farmacia */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 w-[61%] bg-[#8ABA25] [clip-path:polygon(0_0,100%_0,82%_100%,0_100%)] md:w-[57.5%]"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 w-[59%] overflow-hidden bg-gradient-to-br from-[#0A2F9E] to-[#1F78CF] [clip-path:polygon(0_0,100%_0,82%_100%,0_100%)] md:w-[56.5%]"
+        >
+          <FondoMarca className="right-[14%] top-0 hidden h-full w-56 opacity-70 lg:block" />
         </div>
-      )}
-      <div
-        className={
-          actual.esProducto
-            ? 'hidden'
-            : 'absolute inset-0 z-0 bg-gradient-to-r from-[#0B3F8E] via-[#0B3F8E]/80 to-[#0B3F8E]/10'
-        }
-      />
-      <div className="relative z-10 flex min-h-[17.5rem] w-[62%] max-w-3xl flex-col justify-center pb-9 pl-5 pt-5 md:min-h-[25rem] md:w-[60%] md:pb-12 md:pl-20 md:pr-6 md:pt-10">
-        <span className="mb-2 inline-flex w-fit items-center gap-2 rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold md:mb-4 md:px-3.5 md:py-2 md:text-sm uppercase tracking-wide text-white">
-          <Tag className="h-4 w-4" />
-          {actual.etiqueta}
-        </span>
-        <h2 className="line-clamp-3 max-w-2xl text-xl font-extrabold leading-tight md:text-2xl lg:text-3xl xl:text-4xl">
-          {actual.titulo}
-        </h2>
-        {actual.subtitulo && (
-          <p
-            className={`mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-blue-50 md:mt-3 md:text-base lg:text-lg ${
-              actual.esProducto ? 'max-md:hidden' : ''
+
+        <div className="relative z-10 flex min-h-[17.5rem] w-[53%] flex-col justify-center pb-10 pl-4 pt-4 text-white md:min-h-[25rem] md:w-[48%] md:pb-14 md:pl-24 md:pt-8">
+          <span className="mb-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold md:mb-4 md:px-3.5 md:py-1.5 md:text-sm">
+            <Tag className="h-4 w-4" />
+            {actual.etiqueta}
+          </span>
+          <h2
+            className={`line-clamp-3 text-xl font-extrabold leading-tight ${
+              tituloLargo ? 'md:line-clamp-2 md:text-2xl lg:text-3xl' : 'md:text-3xl lg:text-4xl xl:text-[2.75rem]'
             }`}
           >
-            {actual.subtitulo}
-          </p>
-        )}
-        {actual.precio && (
-          <p className="mt-1.5 text-2xl font-extrabold text-white md:mt-3 md:text-3xl xl:text-4xl">
-            {actual.precio}
-          </p>
-        )}
-        {actual.linkUrl ? (
-          <a
-            href={actual.linkUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-3 inline-flex min-h-11 w-fit items-center rounded-bl-2xl rounded-tr-2xl bg-white px-5 py-2 text-sm font-bold text-[#0B3F8E] transition hover:bg-slate-100 md:mt-6 md:min-h-12 md:px-8 md:text-base"
-          >
-            <span className="text-sm font-bold md:text-base">Ver promoción</span>
-          </a>
-        ) : onVerOfertas ? (
-          <button
-            type="button"
-            onClick={onVerOfertas}
-            className="mt-3 inline-flex min-h-11 w-fit items-center rounded-bl-2xl rounded-tr-2xl bg-white px-5 py-2 text-sm font-bold text-[#0B3F8E] transition hover:bg-slate-100 md:mt-6 md:min-h-12 md:px-8 md:text-base"
-          >
-            <span className="text-sm font-bold md:text-base">Ver ofertas</span>
-          </button>
-        ) : null}
-      </div>
+            {actual.titulo}
+          </h2>
+          {actual.subtitulo && (
+            <p
+              className={`mt-1.5 line-clamp-2 text-sm leading-snug text-blue-50 md:mt-3 md:text-lg md:leading-relaxed ${
+                actual.esProducto ? 'max-md:hidden' : ''
+              }`}
+            >
+              {actual.subtitulo}
+            </p>
+          )}
+          {actual.precio && (
+            <p className="mt-1.5 text-2xl font-extrabold md:mt-3 md:text-4xl">{actual.precio}</p>
+          )}
+          {actual.linkUrl ? (
+            <a href={actual.linkUrl} target="_blank" rel="noreferrer" className={claseBoton}>
+              <span className={claseTextoBoton}>Ver promoción</span>
+            </a>
+          ) : esAfiche ? (
+            <button type="button" onClick={() => setAmpliada(actual)} className={claseBoton}>
+              <span className={claseTextoBoton}>Ver promoción</span>
+            </button>
+          ) : onVerOfertas ? (
+            <button type="button" onClick={onVerOfertas} className={claseBoton}>
+              <span className={claseTextoBoton}>Ver ofertas</span>
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <>
@@ -240,7 +281,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
         </button>
 
         {slides.length > 1 && (
-          <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2">
+          <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 md:bottom-7 md:left-24">
             {slides.map((slide, idx) => (
               <button
                 key={slide.id}
@@ -259,6 +300,16 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
           </div>
         )}
       </>
+
+      {ampliada?.imagenUrl &&
+        createPortal(
+          <PromoAmpliada
+            titulo={ampliada.titulo}
+            imagenes={[ampliada.imagenUrl, ...ampliada.imagenesExtra]}
+            onCerrar={cerrarAmpliada}
+          />,
+          document.body
+        )}
     </section>
   );
 }
