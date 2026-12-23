@@ -1,58 +1,98 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
-  PackagePlus,
-  ImagePlus,
-  FileSpreadsheet,
-  Pencil,
-  Trash2,
-  Lock,
-  Users,
+  AlertCircle,
+  CheckCircle2,
   ClipboardList,
+  FileSpreadsheet,
+  ImagePlus,
+  Lock,
+  Package,
+  Pencil,
+  Search,
+  Trash2,
+  X,
+  type LucideIcon,
 } from 'lucide-react';
+import { Campo, OpcionMarcable, ZonaArchivo } from '../components/admin/Campos';
+import { FotosMasivas } from '../components/admin/FotosMasivas';
+import { PedidosAdmin } from '../components/admin/PedidosAdmin';
 import { useAuth } from '../context/AuthContext';
 import { useSucursal } from '../context/SucursalContext';
 import { supabase } from '../lib/supabase';
+import {
+  CLASE_BOTON_ICONO,
+  CLASE_BOTON_PRINCIPAL,
+  CLASE_BOTON_SECUNDARIO,
+  CLASE_INPUT,
+  CLASE_TARJETA,
+} from '../lib/adminEstilos';
+import { nombreCortoSucursal } from '../lib/sucursales';
+import { normalizarTexto } from '../lib/texto';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
 import { esImagenVertical } from '../lib/imagenes';
-import { agruparRenglonesPdf, decodificarCsv, parsearPrecio } from '../lib/importacion';
+import { leerFotosDeExcel, leerFotosDePdf } from '../lib/fotosLista';
+import { subirFotosDeLista } from '../lib/fotosProductos';
+import {
+  agruparRenglonesPdf,
+  decodificarCsv,
+  leerFilasDeHoja,
+  parsearPrecio,
+  type FilaImportacion,
+  type RenglonPdf,
+} from '../lib/importacion';
 import type {
   Categoria,
-  PedidoItemResumen,
-  PedidoResumen,
-  PerfilCliente,
   ProductoAdmin,
   Promocion,
 } from '../types/database';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-interface FilaImportacion {
-  codigo: string;
-  nombre: string;
-  marca?: string;
-  codigo_barras?: string;
-  precio: number;
+interface ListaLeida {
+  productos: FilaImportacion[];
+  /** Fotos que vienen dentro del archivo, por código de producto. */
+  fotos: Map<string, Blob>;
+  fallaronFotos: boolean;
 }
 
-type TabAdmin = 'productos' | 'promos' | 'importar' | 'usuarios';
+type TabAdmin = 'productos' | 'promos' | 'importar' | 'pedidos';
 
-interface UsuarioAdminRow extends PerfilCliente {
-  created_at?: string;
-}
+const TABS: { id: TabAdmin; nombre: string; icono: LucideIcon }[] = [
+  { id: 'productos', nombre: 'Productos', icono: Package },
+  { id: 'promos', nombre: 'Promociones', icono: ImagePlus },
+  { id: 'importar', nombre: 'Importar lista', icono: FileSpreadsheet },
+  { id: 'pedidos', nombre: 'Pedidos y usuarios', icono: ClipboardList },
+];
 
-interface PedidoAdminConItems extends PedidoResumen {
-  items: PedidoItemResumen[];
-}
-
-interface PedidoUsuarioRow {
-  user_id: string | null;
-  cliente_nombre: string | null;
-  cliente_telefono: string | null;
-  created_at: string;
+function FotoProducto({
+  url,
+  titulo,
+  onQuitar,
+}: {
+  url: string;
+  titulo: string;
+  onQuitar: () => void;
+}) {
+  return (
+    <li className="w-24">
+      <div className="relative h-24 w-24 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <img src={url} alt={titulo} className="h-full w-full object-contain p-1" />
+        <button
+          type="button"
+          onClick={onQuitar}
+          aria-label={`Quitar foto: ${titulo}`}
+          className="absolute right-1 top-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-red-600 shadow hover:bg-red-50"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
+      <p className="mt-1 text-center text-xs text-slate-500">{titulo}</p>
+    </li>
+  );
 }
 
 export function AdminPage() {
@@ -84,7 +124,7 @@ export function AdminPage() {
   const [guardandoProd, setGuardandoProd] = useState(false);
   const [subiendoImagenes, setSubiendoImagenes] = useState(false);
 
-  // Estado formulario promocin
+  // Estado formulario promoción
   const [promoTitulo, setPromoTitulo] = useState('');
   const [promoSubtitulo, setPromoSubtitulo] = useState('');
   const [promoImagenUrl, setPromoImagenUrl] = useState('');
@@ -102,15 +142,15 @@ export function AdminPage() {
   // Estado importador Excel / CSV / PDF
   const [filasPreview, setFilasPreview] = useState<FilaImportacion[]>([]);
   const [importando, setImportando] = useState(false);
+  const [archivoImportado, setArchivoImportado] = useState<string | null>(null);
+  const [fotosLista, setFotosLista] = useState<Map<string, { foto: Blob; vista: string }>>(
+    new Map()
+  );
+  const [reemplazarFotos, setReemplazarFotos] = useState(false);
+  const [progresoFotos, setProgresoFotos] = useState<string | null>(null);
 
-  // Estado usuarios e historial
-  const [usuarios, setUsuarios] = useState<UsuarioAdminRow[]>([]);
-  const [loadingUsuarios, setLoadingUsuarios] = useState(false);
-  const [filtroUsuarios, setFiltroUsuarios] = useState('');
-  const [usuarioSeleccionadoId, setUsuarioSeleccionadoId] = useState<string | null>(null);
-  const [pedidosUsuarioSel, setPedidosUsuarioSel] = useState<PedidoAdminConItems[]>([]);
-  const [loadingPedidosUsuario, setLoadingPedidosUsuario] = useState(false);
-  const [pedidoExpandidoId, setPedidoExpandidoId] = useState<string | null>(null);
+  const [filtroProductos, setFiltroProductos] = useState('');
+  const formularioRef = useRef<HTMLFormElement>(null);
 
   const cargarTodo = async () => {
     const [{ data: cats }, { data: prods }, { data: prms }] = await Promise.all([
@@ -140,157 +180,10 @@ export function AdminPage() {
     return () => URL.revokeObjectURL(promoImagenLocal);
   }, [promoImagenLocal]);
 
-  const cargarUsuarios = async () => {
-    setLoadingUsuarios(true);
-    try {
-      const [{ data: perfilesRows, error: errorPerfiles }, { data: pedidosRows, error: errorPedidos }] =
-        await Promise.all([
-          supabase
-            .from('perfiles')
-            .select('user_id, nombre, telefono, direccion_habitual, sucursal_preferida_id')
-            .order('nombre', { ascending: true }),
-          supabase
-            .from('pedidos')
-            .select('user_id, cliente_nombre, cliente_telefono, created_at')
-            .order('created_at', { ascending: false })
-            .limit(300),
-        ]);
-
-      if (errorPerfiles) {
-        throw new Error(
-          mensajeErrorEnEspanol(errorPerfiles, 'No se pudieron cargar los usuarios registrados.')
-        );
-      }
-      if (errorPedidos) {
-        throw new Error(
-          mensajeErrorEnEspanol(errorPedidos, 'No se pudo completar el listado de usuarios.')
-        );
-      }
-
-      const mapaUsuarios = new Map<string, UsuarioAdminRow>();
-
-      for (const perfil of (perfilesRows as UsuarioAdminRow[] | null) ?? []) {
-        if (!perfil.user_id) continue;
-        mapaUsuarios.set(perfil.user_id, perfil);
-      }
-
-      for (const pedido of (pedidosRows as PedidoUsuarioRow[] | null) ?? []) {
-        if (!pedido.user_id || mapaUsuarios.has(pedido.user_id)) continue;
-
-        mapaUsuarios.set(pedido.user_id, {
-          user_id: pedido.user_id,
-          nombre: pedido.cliente_nombre?.trim() || 'Usuario registrado',
-          telefono: pedido.cliente_telefono?.trim() || null,
-          direccion_habitual: null,
-          sucursal_preferida_id: null,
-        });
-      }
-
-      const lista = Array.from(mapaUsuarios.values()).sort((a, b) => {
-        const nombreA = (a.nombre || '').toLowerCase();
-        const nombreB = (b.nombre || '').toLowerCase();
-        return nombreA.localeCompare(nombreB, 'es');
-      });
-
-      setUsuarios(lista);
-
-      if (!usuarioSeleccionadoId && lista.length > 0) {
-        setUsuarioSeleccionadoId(lista[0].user_id);
-      }
-    } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudieron cargar los usuarios.'));
-    } finally {
-      setLoadingUsuarios(false);
-    }
-  };
-
-  const cargarHistorialUsuario = async (userId: string) => {
-    setLoadingPedidosUsuario(true);
-    setPedidosUsuarioSel([]);
-    setPedidoExpandidoId(null);
-    try {
-      const { data: rowsPedidos, error: errorPedidos } = await supabase
-        .from('pedidos')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(30);
-
-      if (errorPedidos) {
-        throw new Error(
-          mensajeErrorEnEspanol(errorPedidos, 'No se pudo cargar el historial del usuario.')
-        );
-      }
-
-      const listaPedidos = (rowsPedidos as PedidoResumen[] | null) ?? [];
-      if (listaPedidos.length === 0) {
-        setPedidosUsuarioSel([]);
-        return;
-      }
-
-      const ids = listaPedidos.map((pedido) => pedido.id);
-      const { data: rowsItems, error: errorItems } = await supabase
-        .from('pedido_items')
-        .select('*')
-        .in('pedido_id', ids);
-
-      if (errorItems) {
-        throw new Error(
-          mensajeErrorEnEspanol(errorItems, 'No se pudieron cargar los items de pedidos.')
-        );
-      }
-
-      const itemsPorPedido = new Map<string, PedidoItemResumen[]>();
-      for (const item of (rowsItems as PedidoItemResumen[] | null) ?? []) {
-        const lista = itemsPorPedido.get(item.pedido_id) ?? [];
-        lista.push(item);
-        itemsPorPedido.set(item.pedido_id, lista);
-      }
-
-      setPedidosUsuarioSel(
-        listaPedidos.map((pedido) => ({
-          ...pedido,
-          items: itemsPorPedido.get(pedido.id) ?? [],
-        }))
-      );
-    } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo cargar el historial del usuario.'));
-    } finally {
-      setLoadingPedidosUsuario(false);
-    }
-  };
-
-  useEffect(() => {
-    if (tab !== 'usuarios') return;
-    void cargarUsuarios();
-  }, [tab]);
-
-  useEffect(() => {
-    if (tab !== 'usuarios' || !usuarioSeleccionadoId) return;
-    void cargarHistorialUsuario(usuarioSeleccionadoId);
-  }, [tab, usuarioSeleccionadoId]);
-
-  const usuariosFiltrados = usuarios.filter((usuario) => {
-    const texto = filtroUsuarios.trim().toLowerCase();
-    if (!texto) return true;
-
-    const nombreNormalizado = (usuario.nombre ?? '').toLowerCase();
-    const telefonoNormalizado = (usuario.telefono ?? '').toLowerCase();
-    const userIdNormalizado = usuario.user_id.toLowerCase();
-    return (
-      nombreNormalizado.includes(texto) ||
-      telefonoNormalizado.includes(texto) ||
-      userIdNormalizado.includes(texto)
-    );
-  });
-
-  const usuarioSeleccionado =
-    usuarios.find((usuario) => usuario.user_id === usuarioSeleccionadoId) ?? null;
-
-  const obtenerNombreSucursal = (sucursalId: string): string => {
-    const sucursal = sucursales.find((item) => item.id === sucursalId);
-    return sucursal?.nombre ?? sucursalId;
-  };
+  useEffect(
+    () => () => fotosLista.forEach(({ vista }) => URL.revokeObjectURL(vista)),
+    [fotosLista]
+  );
 
   const sucursalesPromoSeleccionadas =
     promoSucursalesSel ?? sucursales.map((sucursal) => sucursal.id);
@@ -300,7 +193,7 @@ export function AdminPage() {
 
   if (loadingAuth) {
     return (
-      <main className="mx-auto max-w-6xl px-4 py-10 text-sm text-slate-500">
+      <main className="mx-auto max-w-7xl px-4 py-10 text-sm text-slate-500">
         Verificando permisos...
       </main>
     );
@@ -314,7 +207,7 @@ export function AdminPage() {
         </div>
         <h1 className="text-xl font-extrabold text-[#0B132B]">Acceso restringido</h1>
         <p className="text-sm text-slate-600">
-          Esta seccin es exclusiva para el personal autorizado de HC Farma.
+          Esta sección es exclusiva para el personal autorizado de HC Farma.
         </p>
       </main>
     );
@@ -337,8 +230,8 @@ export function AdminPage() {
   };
 
   const iniciarEdicion = async (prod: ProductoAdmin) => {
-    setTab('productos');
     setEditId(prod.id);
+    formularioRef.current?.scrollIntoView({ behavior: 'smooth' });
     setCodigo(prod.codigo);
     setCodigoBarras(prod.codigo_barras ?? '');
     setNombre(prod.nombre);
@@ -381,15 +274,20 @@ export function AdminPage() {
   };
 
   const handleSubirImagenProducto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     setErrorMsg(null);
+    setSubiendoImagenes(true);
     try {
       const url = await subirArchivoStorage(file, 'productos');
       setImagenUrl(url);
       setStatusMsg('Foto del producto subida.');
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la foto. Intent nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la foto. Intentá nuevamente.'));
+    } finally {
+      setSubiendoImagenes(false);
     }
   };
 
@@ -402,7 +300,7 @@ export function AdminPage() {
     if (archivos.length === 0) return;
 
     if (imagenesAdicionales.length + archivos.length > 2) {
-      setErrorMsg('Pods agregar hasta 2 fotos adicionales (3 en total).');
+      setErrorMsg('Podés agregar hasta 2 fotos adicionales (3 en total).');
       return;
     }
 
@@ -419,7 +317,7 @@ export function AdminPage() {
         urls.length === 1 ? 'Foto adicional subida.' : 'Fotos adicionales subidas.'
       );
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudieron subir las fotos. Intent nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudieron subir las fotos. Intentá nuevamente.'));
     } finally {
       setSubiendoImagenes(false);
     }
@@ -437,13 +335,13 @@ export function AdminPage() {
         precioOferta.trim() === '' ? null : Number(precioOferta);
 
       if (Number.isNaN(precioNum) || precioNum < 0) {
-        throw new Error('Ingres un precio vlido.');
+        throw new Error('Ingresá un precio válido.');
       }
       if (ofertaNum !== null && (Number.isNaN(ofertaNum) || ofertaNum < 0)) {
-        throw new Error('Ingres un precio de oferta vlido.');
+        throw new Error('Ingresá un precio de oferta válido.');
       }
       if (imagenesAdicionales.length > 2) {
-        throw new Error('Un producto puede tener como mximo 3 fotos en total.');
+        throw new Error('Un producto puede tener como máximo 3 fotos en total.');
       }
 
       const payload = {
@@ -504,7 +402,7 @@ export function AdminPage() {
       limpiarFormProducto();
       await cargarTodo();
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo guardar el producto. Intent nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo guardar el producto. Intentá nuevamente.'));
     } finally {
       setGuardandoProd(false);
     }
@@ -512,7 +410,7 @@ export function AdminPage() {
 
   const handleEliminarProducto = async (prod: ProductoAdmin) => {
     const confirmado = window.confirm(
-      `Seguro que quers eliminar "${prod.nombre}"? Esta accin no se puede deshacer.`
+      `¿Seguro que querés eliminar "${prod.nombre}"? Esta acción no se puede deshacer.`
     );
     if (!confirmado) return;
 
@@ -570,9 +468,9 @@ export function AdminPage() {
       const url = await subirArchivoStorage(file, 'promociones');
       setPromoImagenUrl(url);
       setPromoImagenLocal(null);
-      setStatusMsg('Imagen de promocin subida.');
+      setStatusMsg('Imagen de promoción subida.');
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la imagen. Intent nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la imagen. Intentá nuevamente.'));
     } finally {
       setSubiendoPromoImagen(false);
     }
@@ -593,6 +491,7 @@ export function AdminPage() {
 
   const editarPromo = (promo: Promocion) => {
     setPromoEditId(promo.id);
+    formularioRef.current?.scrollIntoView({ behavior: 'smooth' });
     setPromoTitulo(promo.titulo);
     setPromoSubtitulo(promo.subtitulo ?? '');
     setPromoImagenUrl(promo.imagen_url);
@@ -630,26 +529,26 @@ export function AdminPage() {
     setErrorMsg(null);
     const url = nuevaPromoImagenUrl.trim();
     if (!url) {
-      setErrorMsg('Ingres una URL para agregar otra imagen.');
+      setErrorMsg('Ingresá una URL para agregar otra imagen.');
       return;
     }
     if (promoImagenesAdicionales.length >= 2) {
-      setErrorMsg('Cada promocin puede tener hasta 3 imgenes en total.');
+      setErrorMsg('Cada promoción puede tener hasta 3 imágenes en total.');
       return;
     }
 
     try {
       const urlValidada = new URL(url);
       if (!['http:', 'https:'].includes(urlValidada.protocol)) {
-        throw new Error('Ingres una URL web vlida para la imagen.');
+        throw new Error('Ingresá una URL web válida para la imagen.');
       }
     } catch {
-      setErrorMsg('Ingres una URL web vlida para la imagen.');
+      setErrorMsg('Ingresá una URL web válida para la imagen.');
       return;
     }
 
     if (url === promoImagenUrl.trim() || promoImagenesAdicionales.includes(url)) {
-      setErrorMsg('Esa imagen ya est agregada a la promocin.');
+      setErrorMsg('Esa imagen ya está agregada a la promoción.');
       return;
     }
 
@@ -664,17 +563,17 @@ export function AdminPage() {
     setErrorMsg(null);
     setStatusMsg(null);
     if (subiendoPromoImagen) {
-      setErrorMsg('Esper a que termine la carga de la imagen.');
+      setErrorMsg('Esperá a que termine la carga de la imagen.');
       return;
     }
     if (!promoImagenUrl.trim()) {
-      setErrorMsg('Sub o ingres una imagen para la promocin.');
+      setErrorMsg('Subí o ingresá una imagen para la promoción.');
       return;
     }
     const sucursalIds =
       promoSucursalesSel ?? sucursales.map((sucursal) => sucursal.id);
     if (sucursalIds.length === 0) {
-      setErrorMsg('Selecciona al menos una sucursal para esta promocin.');
+      setErrorMsg('Seleccioná al menos una sucursal para esta promoción.');
       return;
     }
 
@@ -695,60 +594,48 @@ export function AdminPage() {
         ? await supabase.from('promociones').update(datosPromo).eq('id', promoEditId)
         : await supabase.from('promociones').insert(datosPromo);
       if (error) {
-        throw new Error(mensajeErrorEnEspanol(error, 'No se pudo guardar la promocin.'));
+        throw new Error(mensajeErrorEnEspanol(error, 'No se pudo guardar la promoción.'));
       }
 
       setStatusMsg(
-        promoEditId ? 'Promocin actualizada.' : 'Promocin agregada al carrusel.'
+        promoEditId ? 'Promoción actualizada.' : 'Promoción agregada al carrusel.'
       );
       limpiarFormPromo();
       await cargarTodo();
     } catch (err) {
-      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo crear la promocin. Intent nuevamente.'));
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo crear la promoción. Intentá nuevamente.'));
     } finally {
       setGuardandoPromo(false);
     }
   };
 
-  const handleEliminarPromo = async (id: string) => {
-    await supabase.from('promociones').delete().eq('id', id);
-    if (promoEditId === id) limpiarFormPromo();
+  const handleEliminarPromo = async (promo: Promocion) => {
+    if (!window.confirm(`¿Seguro que querés eliminar "${promo.titulo}"?`)) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const { error } = await supabase.from('promociones').delete().eq('id', promo.id);
+    if (error) {
+      setErrorMsg(mensajeErrorEnEspanol(error, 'No se pudo eliminar la promoción.'));
+      return;
+    }
+    if (promoEditId === promo.id) limpiarFormPromo();
+    setStatusMsg('Promoción eliminada.');
     await cargarTodo();
   };
 
-  const parsearFilasDesdeObjetos = (rows: Record<string, unknown>[]): FilaImportacion[] => {
-    const parsed: FilaImportacion[] = [];
-    for (const r of rows) {
-      const codigoVal = String(
-        r.codigo ?? r.CODIGO ?? r.cod ?? r.sku ?? r.SKU ?? ''
-      ).trim();
-      const nombreVal = String(
-        r.nombre ?? r.NOMBRE ?? r.producto ?? r.descripcion ?? r.DESCRIPCION ?? ''
-      ).trim();
-      const marcaVal = String(r.marca ?? r.MARCA ?? '').trim() || undefined;
-      const barrasVal =
-        String(r.codigo_barras ?? r.ean ?? r.EAN ?? '').trim() || undefined;
-      const precioNum = parsearPrecio(
-        r.precio ?? r.PRECIO ?? r.importe ?? r.valor
-      );
-
-      if (codigoVal && precioNum !== null) {
-        parsed.push({
-          codigo: codigoVal,
-          nombre: nombreVal || `Producto ${codigoVal}`,
-          marca: marcaVal,
-          codigo_barras: barrasVal,
-          precio: precioNum,
-        });
-      }
-    }
-    return parsed;
+  const mostrarFotosDeLista = (fotos: Map<string, Blob>) => {
+    setReemplazarFotos(false);
+    setFotosLista(
+      new Map([...fotos].map(([cod, foto]) => [cod, { foto, vista: URL.createObjectURL(foto) }]))
+    );
   };
 
-  const leerPdfTexto = async (file: File): Promise<FilaImportacion[]> => {
+  const leerPdf = async (file: File): Promise<ListaLeida> => {
     const buffer = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
-    const extraidas: FilaImportacion[] = [];
+    const productosLeidos: FilaImportacion[] = [];
+    const fotos = new Map<string, Blob>();
+    let fallaronFotos = false;
 
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
@@ -756,52 +643,96 @@ export function AdminPage() {
       const renglones = agruparRenglonesPdf(
         textContent.items.filter((item) => 'str' in item)
       );
+      const dePagina: (RenglonPdf & { producto: FilaImportacion })[] = [];
 
       // Cada renglón: CODIGO NOMBRE PRECIO (ej: 4006000003870 Protector Solar $ 19.800,00)
       for (const renglon of renglones) {
-        const match = renglon.match(/^(\d{4,15})\s+(.+?)\s+\$?\s*(\d[\d.,]*)$/);
+        const match = renglon.texto.match(/^(\d{4,15})\s+(.+?)\s+\$?\s*(\d[\d.,]*)$/);
         if (!match) continue;
         const [, cod, desc, precStr] = match;
         const precioNum = parsearPrecio(precStr);
         if (precioNum !== null) {
-          extraidas.push({ codigo: cod, nombre: desc.trim(), precio: precioNum });
+          const producto = { codigo: cod, nombre: desc.trim(), precio: precioNum };
+          dePagina.push({ ...renglon, producto });
+          productosLeidos.push(producto);
         }
       }
+
+      if (dePagina.length > 0) {
+        try {
+          for (const [{ producto }, foto] of await leerFotosDePdf(page, dePagina)) {
+            if (!fotos.has(producto.codigo)) fotos.set(producto.codigo, foto);
+          }
+        } catch {
+          fallaronFotos = true;
+        }
+      }
+      page.cleanup();
     }
 
-    return extraidas;
+    await pdf.loadingTask.destroy();
+    return { productos: productosLeidos, fotos, fallaronFotos };
+  };
+
+  /** Lee un Excel o CSV. Devuelve null si faltan las columnas de código o precio. */
+  const leerPlanilla = async (file: File): Promise<ListaLeida | null> => {
+    const nombreLower = file.name.toLowerCase();
+    const buffer = await file.arrayBuffer();
+    // En CSV se lee como texto: SheetJS interpreta "1234,50" como 123450.
+    const workbook = nombreLower.endsWith('.csv')
+      ? XLSX.read(decodificarCsv(buffer), { type: 'string', raw: true })
+      : XLSX.read(buffer, { type: 'array' });
+    const hoja = workbook.Sheets[workbook.SheetNames[0]];
+    const filas = leerFilasDeHoja(XLSX.utils.sheet_to_json<unknown[]>(hoja, { header: 1 }));
+    if (!filas) return null;
+
+    const fotos = new Map<string, Blob>();
+    let fallaronFotos = false;
+    if (nombreLower.endsWith('.xlsx')) {
+      try {
+        const fotosPorFila = leerFotosDeExcel(buffer);
+        const primeraFila = XLSX.utils.decode_range(hoja['!ref'] ?? 'A1').s.r;
+        for (const { indice, producto } of filas) {
+          const foto = fotosPorFila.get(primeraFila + indice);
+          if (foto && !fotos.has(producto.codigo)) fotos.set(producto.codigo, foto);
+        }
+      } catch {
+        fallaronFotos = true;
+      }
+    }
+    return { productos: filas.map((fila) => fila.producto), fotos, fallaronFotos };
   };
 
   const handleArchivoImportacion = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     setErrorMsg(null);
     setStatusMsg(null);
     setFilasPreview([]);
+    mostrarFotosDeLista(new Map());
+    setArchivoImportado(file.name);
 
     try {
-      const nombreLower = file.name.toLowerCase();
-      if (nombreLower.endsWith('.pdf')) {
-        const filasPdf = await leerPdfTexto(file);
-        setFilasPreview(filasPdf);
-        if (filasPdf.length === 0) {
-          setErrorMsg(
-            'No se detectaron lneas con cdigo y precio en el PDF. Para listas largas o complejas, Excel/CSV es ms preciso.'
-          );
-        }
-      } else {
-        const buffer = await file.arrayBuffer();
-        // En CSV se lee como texto: SheetJS interpreta "1234,50" como 123450.
-        const workbook = nombreLower.endsWith('.csv')
-          ? XLSX.read(decodificarCsv(buffer), { type: 'string', raw: true })
-          : XLSX.read(buffer, { type: 'array' });
-        const hoja = workbook.Sheets[workbook.SheetNames[0]];
-        const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(hoja);
-        setFilasPreview(parsearFilasDesdeObjetos(jsonRows));
+      const esPdf = file.name.toLowerCase().endsWith('.pdf');
+      const lista = esPdf ? await leerPdf(file) : await leerPlanilla(file);
+      setFilasPreview(lista?.productos ?? []);
+      mostrarFotosDeLista(lista?.fotos ?? new Map());
+      if (!lista) {
+        setErrorMsg('No se encontraron las columnas "codigo" y "precio" en la primera hoja.');
+      } else if (lista.productos.length === 0) {
+        setErrorMsg(
+          esPdf
+            ? 'No se detectaron líneas con código y precio en el PDF. Para listas largas o complejas, Excel/CSV es más preciso.'
+            : 'No se encontraron productos con código y precio en el archivo.'
+        );
+      } else if (lista.fallaronFotos) {
+        setErrorMsg('Los precios se leyeron bien, pero algunas fotos del archivo no se pudieron leer.');
       }
     } catch (err) {
       setErrorMsg(
-        mensajeErrorEnEspanol(err, 'No se pudo leer el archivo. Verific que sea vlido e intent nuevamente.')
+        mensajeErrorEnEspanol(err, 'No se pudo leer el archivo. Verificá que sea válido e intentá nuevamente.')
       );
     }
   };
@@ -822,17 +753,39 @@ export function AdminPage() {
       }
 
       const res = Array.isArray(data) ? data[0] : data;
-      setStatusMsg(
-        `Importacin lista: ${res?.actualizados ?? 0} actualizados, ${res?.creados ?? 0} nuevos incorporados, ${res?.omitidos ?? 0} omitidos.`
-      );
+      let resumen = `Importación lista: ${res?.actualizados ?? 0} actualizados, ${res?.creados ?? 0} nuevos incorporados, ${res?.omitidos ?? 0} omitidos.`;
+      if (fotosLista.size > 0) {
+        // Los precios ya se guardaron: si fallan las fotos, se aclara en el mismo aviso.
+        try {
+          const { subidas, fallidas } = await subirFotosDeLista(
+            new Map([...fotosLista].map(([cod, { foto }]) => [cod, foto])),
+            reemplazarFotos,
+            (hechas, total) => setProgresoFotos(`Subiendo fotos: ${hechas} de ${total}…`)
+          );
+          resumen += ` Fotos cargadas: ${subidas}.`;
+          if (fallidas > 0) {
+            setErrorMsg(
+              `${resumen} No se pudieron cargar: ${fallidas}. Volvé a importar el archivo para reintentar.`
+            );
+          }
+        } catch {
+          setErrorMsg(
+            `${resumen} Las fotos no se pudieron cargar. Volvé a importar el archivo para reintentar.`
+          );
+        }
+      }
+      setStatusMsg(resumen);
       setFilasPreview([]);
+      mostrarFotosDeLista(new Map());
+      setArchivoImportado(null);
       await cargarTodo();
     } catch (err) {
       setErrorMsg(
-        mensajeErrorEnEspanol(err, 'No se pudo importar el archivo. Revis su contenido e intent nuevamente.')
+        mensajeErrorEnEspanol(err, 'No se pudo importar el archivo. Revisá su contenido e intentá nuevamente.')
       );
     } finally {
       setImportando(false);
+      setProgresoFotos(null);
     }
   };
 
@@ -842,977 +795,793 @@ export function AdminPage() {
     );
   };
 
+  const cambiarTab = (nueva: TabAdmin) => {
+    setTab(nueva);
+    setErrorMsg(null);
+    setStatusMsg(null);
+  };
+
+  const buscadoProducto = normalizarTexto(filtroProductos);
+  const productosVisibles = productos.filter((p) =>
+    normalizarTexto(
+      [p.nombre, p.marca, p.codigo, p.codigo_barras].filter(Boolean).join(' ')
+    ).includes(buscadoProducto)
+  );
+  const nombreCategoria = (id: string | null) =>
+    categorias.find((c) => c.id === id)?.nombre ?? 'Sin categoría';
+
   return (
-    <main className="admin-ui mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 sm:py-12 [&_.text-sm]:text-base [&_.text-xs]:text-sm [&_input]:min-h-11 [&_input]:px-3.5 [&_input]:py-2.5 [&_select]:min-h-11 [&_select]:px-3.5 [&_select]:py-2.5 [&_textarea]:px-3.5 [&_textarea]:py-2.5 [&_label]:mb-1.5 [&_label]:block [&_label]:font-semibold">
-      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#17243b] sm:text-4xl">
-            Panel de Farmacia  HC Farma
-          </h1>
-          <p className="mt-2 text-base leading-relaxed text-slate-600">
-            Administr productos, rebajas, promociones del carrusel y listas de precios.
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
+      <h1 className="text-2xl font-extrabold tracking-tight text-[#17243b] sm:text-3xl">
+        Administración
+      </h1>
+
+      <nav
+        aria-label="Secciones de administración"
+        className="-mx-4 mt-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {TABS.map(({ id, nombre: nombreTab, icono: Icono }) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={tab === id ? 'page' : undefined}
+            onClick={() => cambiarTab(id)}
+            className={`-mb-px flex min-h-12 shrink-0 cursor-pointer items-center gap-2 border-b-[3px] px-3.5 transition sm:px-5 ${
+              tab === id
+                ? 'border-[#0F52BA] text-[#0F52BA]'
+                : 'border-transparent text-slate-600 hover:text-[#0F52BA]'
+            }`}
+          >
+            <Icono className="h-5 w-5" />
+            <span className="text-[15px] font-bold">{nombreTab}</span>
+          </button>
+        ))}
+      </nav>
+
+      {(errorMsg || statusMsg) && (
+        <div
+          role={errorMsg ? 'alert' : 'status'}
+          className={`fixed inset-x-4 bottom-20 z-40 flex items-start gap-3 rounded-xl border bg-white p-4 shadow-xl md:inset-x-auto md:bottom-6 md:right-6 md:max-w-md ${
+            errorMsg ? 'border-red-200' : 'border-[#cfe3a8]'
+          }`}
+        >
+          {errorMsg ? (
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#6b8e17]" />
+          )}
+          <p className="min-w-0 flex-1 text-sm font-semibold text-[#17243b]">
+            {errorMsg ?? statusMsg}
           </p>
-        </div>
-
-        {/* Pestaas */}
-        <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setTab('productos')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-base font-bold transition ${
-              tab === 'productos'
-                ? 'bg-[#0F52BA] text-white'
-                : 'border border-slate-200 bg-white text-slate-700'
-            }`}
+            aria-label="Cerrar aviso"
+            onClick={() => {
+              setErrorMsg(null);
+              setStatusMsg(null);
+            }}
+            className="-m-2 cursor-pointer p-2 text-slate-400 hover:text-slate-700"
           >
-            <PackagePlus className="h-4 w-4" />
-            Productos y rebajas
+            <X className="h-5 w-5" />
           </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('promos')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-base font-bold transition ${
-              tab === 'promos'
-                ? 'bg-[#0F52BA] text-white'
-                : 'border border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <ImagePlus className="h-4 w-4" />
-            Promociones
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('importar')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-base font-bold transition ${
-              tab === 'importar'
-                ? 'bg-[#0F52BA] text-white'
-                : 'border border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <FileSpreadsheet className="h-4 w-4" />
-            Importar Excel / PDF
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('usuarios')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-3 text-base font-bold transition ${
-              tab === 'usuarios'
-                ? 'bg-[#0F52BA] text-white'
-                : 'border border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <Users className="h-4 w-4" />
-            Usuarios y pedidos
-          </button>
-        </div>
-      </div>
-
-      {statusMsg && (
-        <div role="status" className="rounded-xl border border-[#dce9c7] bg-[#f1f6e8] px-4 py-3 text-base font-semibold text-[#4D680B]">
-          {statusMsg}
         </div>
       )}
 
-      {errorMsg && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base font-semibold text-red-700">
-          {errorMsg}
-        </div>
-      )}
+      <div className="mt-6">
+        {/* PRODUCTOS */}
+        {tab === 'productos' && (
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+            <form
+              ref={formularioRef}
+              onSubmit={handleGuardarProducto}
+              className={`scroll-mt-36 space-y-5 p-5 sm:p-6 ${CLASE_TARJETA}`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-extrabold text-[#17243b]">
+                  {editId ? 'Editar producto' : 'Nuevo producto'}
+                </h2>
+                {editId && (
+                  <button
+                    type="button"
+                    onClick={limpiarFormProducto}
+                    className="cursor-pointer text-[#0F52BA] hover:underline"
+                  >
+                    <span className="text-sm font-semibold">Cancelar edición</span>
+                  </button>
+                )}
+              </div>
 
-      {/* TAB 1: PRODUCTOS Y REBAJAS */}
-      {tab === 'productos' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <form
-            onSubmit={handleGuardarProducto}
-            className="h-fit space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7 lg:col-span-5"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-extrabold text-[#17243b]">
-                {editId ? 'Editar producto' : 'Nuevo producto'}
-              </h2>
-              {editId && (
-                <button
-                  type="button"
-                  onClick={limpiarFormProducto}
-                  className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
-                >
-                  Cancelar edicion
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Cdigo interno *
-                </label>
+              <Campo titulo="Nombre *">
                 <input
                   type="text"
                   required
-                  value={codigo}
-                  onChange={(e) => setCodigo(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  className={CLASE_INPUT}
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Cdigo de barras (admin)
-                </label>
-                <input
-                  type="text"
-                  value={codigoBarras}
-                  onChange={(e) => setCodigoBarras(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
+              </Campo>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Nombre del producto *
-              </label>
-              <input
-                type="text"
-                required
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Marca
-                </label>
-                <input
-                  type="text"
-                  value={marca}
-                  onChange={(e) => setMarca(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <Campo titulo="Marca">
+                  <input
+                    type="text"
+                    value={marca}
+                    onChange={(e) => setMarca(e.target.value)}
+                    className={CLASE_INPUT}
+                  />
+                </Campo>
+                <Campo titulo="Categoría">
+                  <select
+                    value={categoriaId}
+                    onChange={(e) => setCategoriaId(e.target.value)}
+                    className={CLASE_INPUT}
+                  >
+                    <option value="">Sin categoría</option>
+                    {categorias.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+                <Campo titulo="Precio *">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={precio}
+                    onChange={(e) => setPrecio(e.target.value)}
+                    className={CLASE_INPUT}
+                  />
+                </Campo>
+                <Campo titulo="Precio de oferta">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={precioOferta}
+                    onChange={(e) => setPrecioOferta(e.target.value)}
+                    placeholder="Opcional"
+                    className={CLASE_INPUT}
+                  />
+                </Campo>
+                <Campo titulo="Código interno *">
+                  <input
+                    type="text"
+                    required
+                    value={codigo}
+                    onChange={(e) => setCodigo(e.target.value)}
+                    className={CLASE_INPUT}
+                  />
+                </Campo>
+                <Campo titulo="Código de barras">
+                  <input
+                    type="text"
+                    value={codigoBarras}
+                    onChange={(e) => setCodigoBarras(e.target.value)}
+                    className={CLASE_INPUT}
+                  />
+                </Campo>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Categora
-                </label>
-                <select
-                  value={categoriaId}
-                  onChange={(e) => setCategoriaId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">Sin categora</option>
-                  {categorias.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Precio regular *
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={precio}
-                  onChange={(e) => setPrecio(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              <Campo titulo="Descripción">
+                <textarea
+                  rows={3}
+                  value={descripcion}
+                  onChange={(e) => setDescripcion(e.target.value)}
+                  className={CLASE_INPUT}
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-red-600 mb-1">
-                  Precio rebajado (oferta)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={precioOferta}
-                  onChange={(e) => setPrecioOferta(e.target.value)}
-                  placeholder="Opcional"
-                  className="w-full rounded-xl border border-red-200 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
+              </Campo>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Foto principal del producto
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleSubirImagenProducto}
-                className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:font-semibold file:text-slate-700"
-              />
-              {imagenUrl && (
-                <input
-                  type="text"
-                  value={imagenUrl}
-                  onChange={(e) => setImagenUrl(e.target.value)}
-                  placeholder="URL de imagen"
-                  className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                />
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Fotos adicionales (hasta 2)
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                disabled={subiendoImagenes || imagenesAdicionales.length >= 2}
-                onChange={handleSubirImagenesAdicionales}
-                className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:font-semibold file:text-slate-700 disabled:opacity-50"
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                La foto principal ms estas imgenes se muestran en el detalle del producto.
-              </p>
-              {imagenesAdicionales.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-3">
-                  {imagenesAdicionales.map((url, indice) => (
-                    <div
-                      key={url}
-                      className="relative h-20 w-20 overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
-                    >
-                      <img
-                        src={url}
-                        alt={`Foto adicional ${indice + 1}`}
-                        className="h-full w-full object-cover"
+              <div className="space-y-3 border-t border-slate-100 pt-5">
+                <p className="text-sm font-semibold text-slate-700">Fotos</p>
+                {(imagenUrl || imagenesAdicionales.length > 0) && (
+                  <ul className="flex flex-wrap gap-3">
+                    {imagenUrl && (
+                      <FotoProducto
+                        url={imagenUrl}
+                        titulo="Principal"
+                        onQuitar={() => setImagenUrl('')}
                       />
-                      <button
-                        type="button"
-                        onClick={() =>
+                    )}
+                    {imagenesAdicionales.map((url, indice) => (
+                      <FotoProducto
+                        key={url}
+                        url={url}
+                        titulo={`Adicional ${indice + 1}`}
+                        onQuitar={() =>
                           setImagenesAdicionales((actuales) =>
                             actuales.filter((imagen) => imagen !== url)
                           )
                         }
-                        aria-label={`Quitar foto adicional ${indice + 1}`}
-                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-red-600 shadow-sm hover:bg-red-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                      />
+                    ))}
+                  </ul>
+                )}
+                <ZonaArchivo
+                  titulo={imagenUrl ? 'Cambiar foto principal' : 'Subir foto principal'}
+                  ayuda="Es la que se ve en el catálogo"
+                  accept="image/*"
+                  disabled={subiendoImagenes}
+                  onChange={handleSubirImagenProducto}
+                />
+                {imagenesAdicionales.length < 2 && (
+                  <ZonaArchivo
+                    titulo="Subir fotos adicionales"
+                    ayuda="Hasta 2, se ven en el detalle del producto"
+                    accept="image/*"
+                    multiple
+                    disabled={subiendoImagenes}
+                    onChange={handleSubirImagenesAdicionales}
+                  />
+                )}
+              </div>
+
+              <fieldset className="border-t border-slate-100 pt-5">
+                <legend className="sr-only">Disponibilidad por sucursal</legend>
+                <p aria-hidden="true" className="mb-2 text-sm font-semibold text-slate-700">
+                  Disponible en
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {sucursales.map((s) => (
+                    <OpcionMarcable
+                      key={s.id}
+                      marcada={sucursalesSel.includes(s.id)}
+                      onCambiar={() => toggleSucursal(s.id)}
+                    >
+                      {nombreCortoSucursal(s.nombre, s.slug)}
+                    </OpcionMarcable>
                   ))}
                 </div>
-              )}
-            </div>
+                <div className="mt-4">
+                  <OpcionMarcable marcada={requiereReceta} onCambiar={setRequiereReceta}>
+                    Requiere receta
+                  </OpcionMarcable>
+                </div>
+              </fieldset>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Disponibilidad por sucursal
-              </label>
-              <div className="space-y-1.5">
-                {sucursales.map((s) => (
-                  <label
-                    key={s.id}
-                    className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={sucursalesSel.includes(s.id)}
-                      onChange={() => toggleSucursal(s.id)}
-                      className="rounded border-slate-300"
-                    />
-                    {s.nombre}
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={requiereReceta}
-                onChange={(e) => setRequiereReceta(e.target.checked)}
-              />
-              Requiere receta / validacin farmacutica
-            </label>
-
-            <button
-              type="submit"
-              disabled={guardandoProd || subiendoImagenes}
-              className="w-full rounded-xl bg-[#0F52BA] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0C4296] disabled:opacity-50 cursor-pointer"
-            >
-              {subiendoImagenes
-                ? 'Subiendo fotos...'
-                : guardandoProd
-                ? 'Guardando...'
-                : editId
-                ? 'Guardar cambios'
-                : 'Agregar producto'}
-            </button>
-          </form>
-
-          {/* Listado rpido */}
-          <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-            <h2 className="text-base font-extrabold text-[#0B132B]">
-              Productos cargados ({productos.length})
-            </h2>
-            <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
-              {productos.map((p) => {
-                const enOferta =
-                  p.precio_oferta !== null && p.precio_oferta < p.precio;
-                return (
-                  <div
-                    key={p.id}
-                    className="py-3 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900">
-                        {p.nombre}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Cd: {p.codigo}
-                        {p.codigo_barras ? `  Barras: ${p.codigo_barras}` : ''}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
-                        {enOferta ? (
-                          <>
-                            <div className="text-sm font-extrabold text-red-600">
-                              {formatearPesos(p.precio_oferta!)}
-                            </div>
-                            <div className="text-xs text-gray-400 line-through">
-                              {formatearPesos(p.precio)}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="text-sm font-bold text-slate-800">
-                            {formatearPesos(p.precio)}
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => iniciarEdicion(p)}
-                        title="Editar producto"
-                        className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleEliminarProducto(p)}
-                        title="Eliminar producto"
-                        disabled={eliminandoProductoId === p.id}
-                        className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: PROMOCIONES DEL CARRUSEL */}
-      {tab === 'promos' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form
-            onSubmit={handleGuardarPromo}
-            className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 space-y-3.5 h-fit"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-extrabold text-[#0B132B]">
-                {promoEditId ? 'Editar promocin' : 'Nueva promocin / oferta'}
-              </h2>
-              {promoEditId && (
-                <button
-                  type="button"
-                  onClick={limpiarFormPromo}
-                  className="text-xs font-semibold text-slate-500 hover:text-[#0F52BA]"
-                >
-                  Cancelar edicin
-                </button>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Ttulo *
-              </label>
-              <input
-                type="text"
-                required
-                value={promoTitulo}
-                onChange={(e) => setPromoTitulo(e.target.value)}
-                placeholder="Ej: 20% OFF en Protectores Solares"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Subttulo
-              </label>
-              <input
-                type="text"
-                value={promoSubtitulo}
-                onChange={(e) => setPromoSubtitulo(e.target.value)}
-                placeholder="Vlido en las 3 sucursales de Crdoba"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Imagen de promocin *
-              </label>
-              <label
-                className={`flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 transition hover:border-[#0F52BA] hover:bg-[#f7faff] ${
-                  subiendoPromoImagen ? 'pointer-events-none opacity-60' : ''
-                }`}
+              <button
+                type="submit"
+                disabled={guardandoProd || subiendoImagenes}
+                className={`${CLASE_BOTON_PRINCIPAL} w-full`}
               >
+                <span className="font-bold">
+                  {subiendoImagenes
+                    ? 'Subiendo fotos…'
+                    : guardandoProd
+                      ? 'Guardando…'
+                      : editId
+                        ? 'Guardar cambios'
+                        : 'Agregar producto'}
+                </span>
+              </button>
+            </form>
+
+            <section className={`p-5 sm:p-6 ${CLASE_TARJETA}`}>
+              <h2 className="text-lg font-extrabold text-[#17243b]">
+                Productos{' '}
+                <span className="font-semibold text-slate-500">({productos.length})</span>
+              </h2>
+              <div className="relative mt-4">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
                 <input
-                  type="file"
+                  type="search"
+                  aria-label="Buscar productos"
+                  value={filtroProductos}
+                  onChange={(e) => setFiltroProductos(e.target.value)}
+                  placeholder="Nombre, marca o código"
+                  className={`${CLASE_INPUT} pl-11`}
+                />
+              </div>
+              {productosVisibles.length === 0 && (
+                <p className="py-10 text-center text-sm text-slate-500">
+                  {productos.length === 0
+                    ? 'Todavía no hay productos cargados.'
+                    : 'No hay productos con esa búsqueda.'}
+                </p>
+              )}
+              <ul className="mt-2 divide-y divide-slate-100">
+                {productosVisibles.map((p) => {
+                  const enOferta = p.precio_oferta !== null && p.precio_oferta < p.precio;
+                  return (
+                    <li
+                      key={p.id}
+                      className={`flex items-center gap-3 py-3 ${
+                        editId === p.id ? '-mx-3 rounded-xl bg-[#eaf2ff] px-3' : ''
+                      }`}
+                    >
+                      <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        {p.imagen_url ? (
+                          <img
+                            src={p.imagen_url}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-contain p-1"
+                          />
+                        ) : (
+                          <Package className="h-6 w-6 text-slate-300" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-[15px] font-bold leading-snug text-[#17243b]">
+                          {p.nombre}
+                        </p>
+                        <p className="mt-0.5 truncate text-sm text-slate-500">
+                          {[p.marca, nombreCategoria(p.categoria_id), p.codigo]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                        <p className="mt-0.5 text-[15px] font-extrabold text-[#17243b]">
+                          {formatearPesos(enOferta ? p.precio_oferta! : p.precio)}
+                          {enOferta && (
+                            <span className="ml-2 text-sm font-medium text-slate-400 line-through">
+                              {formatearPesos(p.precio)}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => iniciarEdicion(p)}
+                          aria-label={`Editar ${p.nombre}`}
+                          title="Editar"
+                          className={CLASE_BOTON_ICONO}
+                        >
+                          <Pencil className="h-5 w-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEliminarProducto(p)}
+                          aria-label={`Eliminar ${p.nombre}`}
+                          title="Eliminar"
+                          disabled={eliminandoProductoId === p.id}
+                          className={`${CLASE_BOTON_ICONO} hover:bg-red-50 hover:text-red-600`}
+                        >
+                          <Trash2 className="h-5 w-5" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </div>
+        )}
+
+        {/* PROMOCIONES */}
+        {tab === 'promos' && (
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+            <form
+              ref={formularioRef}
+              onSubmit={handleGuardarPromo}
+              className={`scroll-mt-36 space-y-5 p-5 sm:p-6 ${CLASE_TARJETA}`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-extrabold text-[#17243b]">
+                  {promoEditId ? 'Editar promoción' : 'Nueva promoción'}
+                </h2>
+                {promoEditId && (
+                  <button
+                    type="button"
+                    onClick={limpiarFormPromo}
+                    className="cursor-pointer text-[#0F52BA] hover:underline"
+                  >
+                    <span className="text-sm font-semibold">Cancelar edición</span>
+                  </button>
+                )}
+              </div>
+
+              <Campo titulo="Título *">
+                <input
+                  type="text"
+                  required
+                  value={promoTitulo}
+                  onChange={(e) => setPromoTitulo(e.target.value)}
+                  placeholder="Ej: 20% OFF en protectores solares"
+                  className={CLASE_INPUT}
+                />
+              </Campo>
+              <Campo titulo="Subtítulo">
+                <input
+                  type="text"
+                  value={promoSubtitulo}
+                  onChange={(e) => setPromoSubtitulo(e.target.value)}
+                  placeholder="Ej: Válido en las 3 sucursales"
+                  className={CLASE_INPUT}
+                />
+              </Campo>
+
+              <div className="space-y-3 border-t border-slate-100 pt-5">
+                <p className="text-sm font-semibold text-slate-700">Imagen principal *</p>
+                <ZonaArchivo
+                  titulo={
+                    subiendoPromoImagen
+                      ? 'Subiendo imagen…'
+                      : promoImagenUrl
+                        ? 'Cambiar imagen'
+                        : 'Subir imagen'
+                  }
+                  ayuda="Apaisada: ocupa todo el banner. Vertical: se ve entera al costado del texto."
                   accept="image/*"
                   disabled={subiendoPromoImagen}
                   onChange={handleSubirImagenPromo}
-                  className="sr-only"
                 />
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#0F52BA] shadow-sm">
-                  <ImagePlus className="h-5 w-5" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-bold text-slate-800">
-                    {subiendoPromoImagen ? 'Subiendo imagen⬦' : 'Seleccionar imagen'}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-slate-500">
-                    Apaisada: ocupa todo el banner. Vertical: se ve entera al costado del texto
-                  </span>
-                </span>
-              </label>
-              <label
-                htmlFor="promo-image-url"
-                className="mt-3 block text-xs font-semibold text-slate-700"
-              >
-                O peg una URL de imagen
-              </label>
-              <input
-                id="promo-image-url"
-                type="url"
-                required
-                value={promoImagenUrl}
-                onChange={(e) => {
-                  setPromoImagenUrl(e.target.value);
-                  setPromoImagenLocal(null);
-                  setErrorVistaPreviaPromo(false);
-                  setErrorMsg(null);
-                  setStatusMsg(null);
-                }}
-                disabled={subiendoPromoImagen}
-                placeholder="https://..."
-                className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-              />
-              <div className="relative mt-3 aspect-[16/7] overflow-hidden rounded-xl bg-[#10213a]">
-                {(promoImagenLocal || promoImagenUrl.trim()) && !errorVistaPreviaPromo ? (
-                  <img
-                    src={promoImagenLocal || promoImagenUrl.trim()}
-                    alt={promoTitulo.trim() || 'Vista previa de promocin'}
-                    onError={() => setErrorVistaPreviaPromo(true)}
-                    onLoad={(e) => setPromoVertical(esImagenVertical(e.currentTarget))}
-                    className={
-                      promoVertical
-                        ? 'absolute right-4 top-1/2 z-[1] max-h-[90%] max-w-[42%] -translate-y-1/2 rounded-md'
-                        : 'absolute inset-0 h-full w-full object-cover'
-                    }
-                  />
-                ) : (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-300">
-                    <ImagePlus className="h-8 w-8" />
-                    <span className="text-xs">
-                      {errorVistaPreviaPromo
-                        ? 'No se pudo cargar la vista previa'
-                        : 'La vista previa aparecer ac'}
-                    </span>
-                  </div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-r from-[#10213a] via-[#10213a]/80 to-[#10213a]/15" />
-                <div
-                  className={`relative flex h-full flex-col justify-center p-4 text-white ${
-                    promoVertical ? 'w-[56%]' : ''
-                  }`}
-                >
-                  <span className="mb-2 inline-flex w-fit rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide">
-                    Promocin
-                  </span>
-                  <p className="line-clamp-2 text-sm font-extrabold">
-                    {promoTitulo.trim() || 'Ttulo de la promocin'}
-                  </p>
-                  {promoSubtitulo.trim() && (
-                    <p className="mt-1 line-clamp-1 text-xs text-slate-200">
-                      {promoSubtitulo}
-                    </p>
-                  )}
-                </div>
-                {(promoImagenLocal || promoImagenUrl) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPromoImagenUrl('');
+                <Campo titulo="O pegá el enlace de una imagen">
+                  <input
+                    type="url"
+                    required
+                    value={promoImagenUrl}
+                    onChange={(e) => {
+                      setPromoImagenUrl(e.target.value);
                       setPromoImagenLocal(null);
                       setErrorVistaPreviaPromo(false);
                       setErrorMsg(null);
                       setStatusMsg(null);
                     }}
-                    aria-label="Quitar imagen de promocin"
                     disabled={subiendoPromoImagen}
-                    className="absolute right-2 top-2 z-10 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    Quitar
-                  </button>
-                )}
+                    placeholder="https://..."
+                    className={CLASE_INPUT}
+                  />
+                </Campo>
               </div>
-              <div className="mt-3 space-y-2">
-                <p className="text-xs font-semibold text-slate-700">
-                  Fotos adicionales ({promoImagenesAdicionales.length}/2)
+
+              <div className="space-y-3 border-t border-slate-100 pt-5">
+                <p className="text-sm font-semibold text-slate-700">
+                  Imágenes adicionales ({promoImagenesAdicionales.length} de 2)
                 </p>
-                {promoImagenesAdicionales.map((url, indice) => (
-                  <div
-                    key={url}
-                    className="flex items-center gap-2 rounded-lg border border-slate-200 p-2"
-                  >
-                    <img
-                      src={url}
-                      alt={`Foto adicional ${indice + 1} de ${promoTitulo || 'la promocin'}`}
-                      className="h-12 w-16 shrink-0 rounded-md object-cover"
+                {promoImagenesAdicionales.length > 0 && (
+                  <ul className="flex flex-wrap gap-3">
+                    {promoImagenesAdicionales.map((url, indice) => (
+                      <FotoProducto
+                        key={url}
+                        url={url}
+                        titulo={`Adicional ${indice + 1}`}
+                        onQuitar={() =>
+                          setPromoImagenesAdicionales((actuales) =>
+                            actuales.filter((imagen) => imagen !== url)
+                          )
+                        }
+                      />
+                    ))}
+                  </ul>
+                )}
+                {promoImagenesAdicionales.length < 2 && (
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      aria-label="Enlace de otra imagen"
+                      value={nuevaPromoImagenUrl}
+                      onChange={(e) => setNuevaPromoImagenUrl(e.target.value)}
+                      placeholder="Pegá el enlace de otra imagen"
+                      className={CLASE_INPUT}
                     />
-                    <p className="min-w-0 flex-1 truncate text-xs text-slate-600">{url}</p>
                     <button
                       type="button"
-                      onClick={() =>
-                        setPromoImagenesAdicionales((actuales) =>
-                          actuales.filter((imagen) => imagen !== url)
-                        )
-                      }
-                      aria-label={`Quitar foto adicional ${indice + 1}`}
-                      className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                      onClick={agregarImagenUrlPromo}
+                      className={`${CLASE_BOTON_SECUNDARIO} shrink-0`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <span className="text-sm font-semibold">Agregar</span>
                     </button>
                   </div>
-                ))}
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={nuevaPromoImagenUrl}
-                    onChange={(e) => setNuevaPromoImagenUrl(e.target.value)}
-                    disabled={promoImagenesAdicionales.length >= 2}
-                    placeholder="Peg la URL de otra imagen"
-                    className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs disabled:bg-slate-50"
-                  />
+                )}
+              </div>
+
+              <fieldset className="border-t border-slate-100 pt-5">
+                <legend className="sr-only">Mostrar en sucursales</legend>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p aria-hidden="true" className="text-sm font-semibold text-slate-700">
+                    Mostrar en sucursales *
+                  </p>
                   <button
                     type="button"
-                    onClick={agregarImagenUrlPromo}
-                    disabled={promoImagenesAdicionales.length >= 2}
-                    className="rounded-xl border border-[#c5d8f3] px-3 py-2 text-xs font-bold text-[#0F52BA] hover:bg-[#f3f7fd] disabled:cursor-not-allowed disabled:opacity-50"
+                    onClick={() =>
+                      setPromoSucursalesSel(
+                        todasSucursalesPromoSeleccionadas ? [] : sucursales.map((s) => s.id)
+                      )
+                    }
+                    className="cursor-pointer text-[#0F52BA] hover:underline"
                   >
-                    Agregar
+                    <span className="text-sm font-semibold">
+                      {todasSucursalesPromoSeleccionadas ? 'Desmarcar todas' : 'Marcar todas'}
+                    </span>
                   </button>
                 </div>
-                <p className="text-xs text-slate-500">
-                  Una imagen principal y hasta 2 adicionales. Pods cambiar el orden editando la promocin.
-                </p>
-              </div>
-            </div>
+                <div className="flex flex-wrap gap-2">
+                  {sucursales.map((s) => (
+                    <OpcionMarcable
+                      key={s.id}
+                      marcada={sucursalesPromoSeleccionadas.includes(s.id)}
+                      onCambiar={(marcada) => cambiarSucursalPromo(s.id, marcada)}
+                    >
+                      {nombreCortoSucursal(s.nombre, s.slug)}
+                    </OpcionMarcable>
+                  ))}
+                </div>
+              </fieldset>
 
-            <fieldset className="rounded-xl border border-slate-200 p-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <legend className="text-xs font-semibold text-slate-700">
-                  Mostrar en sucursales *
-                </legend>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPromoSucursalesSel(
-                      todasSucursalesPromoSeleccionadas
-                        ? []
-                        : sucursales.map((sucursal) => sucursal.id)
-                    )
-                  }
-                  className="text-xs font-semibold text-[#0F52BA] hover:underline"
-                >
-                  {todasSucursalesPromoSeleccionadas ? 'Desmarcar todas' : 'Marcar todas'}
-                </button>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {sucursales.map((sucursal) => (
-                  <label
-                    key={sucursal.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-[#f3f7fd]"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={sucursalesPromoSeleccionadas.includes(sucursal.id)}
-                      onChange={(e) =>
-                        cambiarSucursalPromo(sucursal.id, e.target.checked)
-                      }
-                      className="h-4 w-4 accent-[#0F52BA]"
-                    />
-                    {sucursal.nombre}
-                  </label>
-                ))}
-              </div>
-              {sucursales.length === 0 && (
-                <p className="text-xs text-slate-500">
-                  No hay sucursales activas para seleccionar.
-                </p>
-              )}
-            </fieldset>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Enlace opcional
-              </label>
-              <input
-                type="url"
-                value={promoLinkUrl}
-                onChange={(e) => setPromoLinkUrl(e.target.value)}
-                placeholder="https://..."
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={guardandoPromo || subiendoPromoImagen}
-              className="w-full rounded-xl bg-[#7A9E1D] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#658415] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {guardandoPromo
-                ? promoEditId ? 'Guardando...' : 'Publicando...'
-                : promoEditId ? 'Guardar cambios' : 'Publicar en carrusel'}
-            </button>
-          </form>
-
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4 h-fit">
-            {promos.map((pr) => (
-              <div
-                key={pr.id}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
-              >
-                <img
-                  src={pr.imagen_url}
-                  alt={pr.titulo}
-                  className="h-36 w-full object-cover"
+              <Campo titulo="Enlace al tocar la promoción">
+                <input
+                  type="url"
+                  value={promoLinkUrl}
+                  onChange={(e) => setPromoLinkUrl(e.target.value)}
+                  placeholder="Opcional"
+                  className={CLASE_INPUT}
                 />
-                <div className="p-4 flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">{pr.titulo}</h3>
-                    {pr.subtitulo && (
-                      <p className="text-xs text-slate-500 mt-0.5">{pr.subtitulo}</p>
+              </Campo>
+
+              <button
+                type="submit"
+                disabled={guardandoPromo || subiendoPromoImagen}
+                className={`${CLASE_BOTON_PRINCIPAL} w-full`}
+              >
+                <span className="font-bold">
+                  {guardandoPromo
+                    ? 'Guardando…'
+                    : promoEditId
+                      ? 'Guardar cambios'
+                      : 'Publicar en el inicio'}
+                </span>
+              </button>
+            </form>
+
+            <div className="space-y-6">
+              <section className={`p-5 sm:p-6 ${CLASE_TARJETA}`}>
+                <h2 className="text-lg font-extrabold text-[#17243b]">Vista previa</h2>
+                <div className="relative mt-4 aspect-[16/8] overflow-hidden rounded-xl bg-gradient-to-r from-[#0B3F8E] to-[#1f78d1] sm:aspect-[16/7]">
+                  {(promoImagenLocal || promoImagenUrl.trim()) && !errorVistaPreviaPromo ? (
+                    <img
+                      src={promoImagenLocal || promoImagenUrl.trim()}
+                      alt=""
+                      onError={() => setErrorVistaPreviaPromo(true)}
+                      onLoad={(e) => setPromoVertical(esImagenVertical(e.currentTarget))}
+                      className={
+                        promoVertical
+                          ? 'absolute right-6 top-1/2 max-h-[88%] max-w-[40%] -translate-y-1/2 rounded-lg shadow-lg'
+                          : 'absolute inset-0 h-full w-full object-cover'
+                      }
+                    />
+                  ) : (
+                    <div className="absolute inset-y-0 right-0 flex w-2/5 flex-col items-center justify-center gap-2 px-3 text-center text-white/75">
+                      <ImagePlus className="h-8 w-8" />
+                      <span className="text-sm">
+                        {errorVistaPreviaPromo
+                          ? 'No se pudo cargar la imagen'
+                          : 'Acá va la imagen'}
+                      </span>
+                    </div>
+                  )}
+                  {!promoVertical && promoImagenUrl && !errorVistaPreviaPromo && (
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#0B3F8E] via-[#0B3F8E]/70 to-transparent" />
+                  )}
+                  <div className="relative flex h-full w-[56%] flex-col justify-center p-5 text-white sm:p-7">
+                    <p className="line-clamp-3 text-lg font-extrabold leading-tight sm:text-2xl">
+                      {promoTitulo.trim() || 'Título de la promoción'}
+                    </p>
+                    {promoSubtitulo.trim() && (
+                      <p className="mt-2 line-clamp-2 text-sm text-white/90">{promoSubtitulo}</p>
                     )}
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => editarPromo(pr)}
-                      aria-label="Editar promocin"
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0F52BA] cursor-pointer"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEliminarPromo(pr.id)}
-                      aria-label="Eliminar promocin"
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+                <p className="mt-3 text-sm text-slate-500">
+                  Es una referencia: en el inicio puede variar según el tamaño de la pantalla.
+                </p>
+              </section>
 
-      {/* TAB 3: IMPORTAR EXCEL / CSV / PDF */}
-      {tab === 'importar' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
-          <div>
-            <h2 className="text-base font-extrabold text-[#0B132B]">
-              Importar lista para actualizar precios y sumar productos nuevos
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              Sub un archivo Excel (`.xlsx`, `.xls`), `.csv` o `.pdf`. Columnas esperadas:
-              <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">codigo</code>,
-              <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">nombre</code>,
-              <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">precio</code>
-              (opcional: <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">marca</code>,{' '}
-              <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">codigo_barras</code>).
-            </p>
-          </div>
-
-          <input
-            type="file"
-            accept=".xlsx,.xls,.csv,.pdf"
-            onChange={handleArchivoImportacion}
-            className="block w-full max-w-md text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-[#0F52BA] file:px-4 file:py-2 file:font-bold file:text-white cursor-pointer"
-          />
-
-          {filasPreview.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-700">
-                  Vista previa: {filasPreview.length} filas listas
-                </span>
-                <button
-                  type="button"
-                  onClick={handleConfirmarImportacion}
-                  disabled={importando}
-                  className="rounded-xl bg-[#7A9E1D] px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#658415] cursor-pointer"
-                >
-                  {importando ? 'Aplicando...' : 'Aplicar actualizacin en Supabase'}
-                </button>
-              </div>
-
-              <div className="max-h-80 overflow-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600">
-                    <tr>
-                      <th className="px-3 py-2">Cdigo</th>
-                      <th className="px-3 py-2">Nombre</th>
-                      <th className="px-3 py-2">Precio</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filasPreview.map((f, idx) => (
-                      <tr key={`${f.codigo}-${idx}`}>
-                        <td className="px-3 py-2 font-mono">{f.codigo}</td>
-                        <td className="px-3 py-2">{f.nombre}</td>
-                        <td className="px-3 py-2 font-bold">{formatearPesos(f.precio)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 4: USUARIOS E HISTORIAL */}
-      {tab === 'usuarios' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-extrabold text-[#0B132B]">
-                Usuarios registrados ({usuarios.length})
-              </h2>
-              <button
-                type="button"
-                onClick={cargarUsuarios}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Recargar
-              </button>
-            </div>
-
-            <input
-              type="search"
-              value={filtroUsuarios}
-              onChange={(event) => setFiltroUsuarios(event.target.value)}
-              placeholder="Buscar por nombre, telefono o ID"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-
-            {loadingUsuarios ? (
-              <p className="text-sm text-slate-500">Cargando usuarios...</p>
-            ) : usuariosFiltrados.length === 0 ? (
-              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                No hay usuarios para mostrar con ese filtro.
-              </p>
-            ) : (
-              <div className="max-h-[560px] space-y-2 overflow-y-auto">
-                {usuariosFiltrados.map((usuario) => {
-                  const seleccionado = usuario.user_id === usuarioSeleccionadoId;
-                  return (
-                    <button
-                      key={usuario.user_id}
-                      type="button"
-                      onClick={() => {
-                        setUsuarioSeleccionadoId(usuario.user_id);
-                        setPedidoExpandidoId(null);
-                      }}
-                      className={`w-full rounded-xl border p-3 text-left transition ${
-                        seleccionado
-                          ? 'border-[#0F52BA] bg-[#eaf2ff]'
-                          : 'border-slate-200 hover:bg-slate-50'
+              <section className={`p-5 sm:p-6 ${CLASE_TARJETA}`}>
+                <h2 className="text-lg font-extrabold text-[#17243b]">
+                  Promociones cargadas{' '}
+                  <span className="font-semibold text-slate-500">({promos.length})</span>
+                </h2>
+                {promos.length === 0 && (
+                  <p className="py-8 text-center text-sm text-slate-500">
+                    Todavía no hay promociones. La primera que publiques va a aparecer acá.
+                  </p>
+                )}
+                <ul className="mt-2 divide-y divide-slate-100">
+                  {promos.map((pr) => (
+                    <li
+                      key={pr.id}
+                      className={`flex items-center gap-4 py-3.5 ${
+                        promoEditId === pr.id ? '-mx-3 rounded-xl bg-[#eaf2ff] px-3' : ''
                       }`}
                     >
-                      <p className="truncate text-sm font-bold text-slate-900">
-                        {usuario.nombre || 'Sin nombre'}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-slate-600">
-                        {usuario.telefono || 'Sin telefono cargado'}
-                      </p>
-                      <p className="mt-1 truncate font-mono text-[11px] text-slate-500">
-                        {usuario.user_id}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
-            <div className="flex items-center gap-2">
-              <ClipboardList className="h-5 w-5 text-[#0F52BA]" />
-              <h2 className="text-base font-extrabold text-[#0B132B]">
-                Historial de pedidos del usuario
-              </h2>
+                      <img
+                        src={pr.imagen_url}
+                        alt=""
+                        loading="lazy"
+                        className="h-16 w-24 shrink-0 rounded-lg bg-slate-100 object-contain"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-[15px] font-bold leading-snug text-[#17243b]">
+                          {pr.titulo}
+                        </p>
+                        {pr.subtitulo && (
+                          <p className="mt-0.5 truncate text-sm text-slate-500">{pr.subtitulo}</p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => editarPromo(pr)}
+                          aria-label={`Editar ${pr.titulo}`}
+                          title="Editar"
+                          className={CLASE_BOTON_ICONO}
+                        >
+                          <Pencil className="h-5 w-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEliminarPromo(pr)}
+                          aria-label={`Eliminar ${pr.titulo}`}
+                          title="Eliminar"
+                          className={`${CLASE_BOTON_ICONO} hover:bg-red-50 hover:text-red-600`}
+                        >
+                          <Trash2 className="h-5 w-5" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             </div>
+          </div>
+        )}
 
-            {!usuarioSeleccionado ? (
-              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                Selecciona un usuario para ver sus pedidos.
+        {/* IMPORTAR EXCEL / CSV / PDF */}
+        {tab === 'importar' && (
+          <div className="space-y-6">
+            <section className={`p-5 sm:p-6 ${CLASE_TARJETA}`}>
+              <h2 className="text-lg font-extrabold text-[#17243b]">Importar lista de precios</h2>
+              <p className="mt-1 text-[15px] text-slate-600">
+                Actualiza los precios de los productos que ya existen y suma los nuevos. Antes de
+                guardar vas a ver una vista previa.
               </p>
-            ) : (
-              <>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-sm font-bold text-slate-900">
-                    {usuarioSeleccionado.nombre || 'Sin nombre'}
-                  </p>
-                  <p className="mt-1 text-sm text-slate-600">
-                    {usuarioSeleccionado.telefono || 'Sin telefono'}
-                  </p>
-                  <p className="mt-1 break-all font-mono text-xs text-slate-500">
-                    {usuarioSeleccionado.user_id}
-                  </p>
+              <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <ZonaArchivo
+                  grande
+                  titulo={archivoImportado ?? 'Elegí o arrastrá el archivo'}
+                  ayuda={
+                    archivoImportado
+                      ? 'Tocá para elegir otro archivo'
+                      : 'Excel (.xlsx, .xls), CSV o PDF'
+                  }
+                  accept=".xlsx,.xls,.csv,.pdf"
+                  disabled={importando}
+                  onChange={handleArchivoImportacion}
+                />
+                <dl className="space-y-4 rounded-xl bg-[#f4f8ff] p-5 text-sm text-slate-600">
+                  <div>
+                    <dt className="font-bold text-[#17243b]">Excel o CSV</dt>
+                    <dd className="mt-1">
+                      Con columnas <b>Código</b>, <b>Nombre</b> y <b>Precio</b>. También podés sumar{' '}
+                      <b>Marca</b> y <b>Código de barras</b>. En un .xlsx, si cada producto tiene su
+                      foto en la misma fila, también se carga.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-bold text-[#17243b]">PDF</dt>
+                    <dd className="mt-1">
+                      Un producto por renglón: código numérico, nombre y precio al final. No sirve
+                      si está escaneado. Si hay una foto al lado del producto, también se carga.
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </section>
+
+            {filasPreview.length > 0 && (
+              <section className={`overflow-hidden ${CLASE_TARJETA}`}>
+                <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+                  <div>
+                    <h2 className="text-lg font-extrabold text-[#17243b]">
+                      Vista previa: {filasPreview.length}{' '}
+                      {filasPreview.length === 1 ? 'producto' : 'productos'}
+                    </h2>
+                    <p className="mt-0.5 text-sm text-slate-500">
+                      {importando
+                        ? 'No cierres esta página hasta que termine.'
+                        : 'Todavía no se guardó nada. Revisá los precios antes de aplicar.'}
+                    </p>
+                  </div>
+                  <div className="flex w-full gap-2 sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilasPreview([]);
+                        mostrarFotosDeLista(new Map());
+                        setArchivoImportado(null);
+                      }}
+                      disabled={importando}
+                      className={CLASE_BOTON_SECUNDARIO}
+                    >
+                      <span className="text-sm font-semibold">Descartar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmarImportacion}
+                      disabled={importando}
+                      className={`${CLASE_BOTON_PRINCIPAL} flex-1`}
+                    >
+                      <span className="text-sm font-bold">
+                        {importando ? (progresoFotos ?? 'Aplicando…') : 'Aplicar actualización'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
-
-                {loadingPedidosUsuario ? (
-                  <p className="text-sm text-slate-500">Cargando historial...</p>
-                ) : pedidosUsuarioSel.length === 0 ? (
-                  <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                    Este usuario todavia no tiene pedidos registrados.
-                  </p>
-                ) : (
-                  <div className="max-h-[560px] space-y-3 overflow-y-auto pr-1">
-                    {pedidosUsuarioSel.map((pedido) => {
-                      const detalleAbierto = pedidoExpandidoId === pedido.id;
-                      const esEnvio = pedido.tipo_entrega.toLowerCase() === 'envio';
-
-                      return (
-                        <article key={pedido.id} className="rounded-xl border border-slate-200 p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-sm font-extrabold text-[#0F52BA]">
-                              #{pedido.id.slice(0, 8)}
-                            </span>
-                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                              {pedido.estado}
-                            </span>
-                          </div>
-
-                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                            <span>{new Date(pedido.created_at).toLocaleString('es-AR')}</span>
-                            <span className="rounded-full bg-[#eaf2ff] px-2.5 py-1 text-[11px] font-semibold text-[#0F52BA]">
-                              {esEnvio ? 'Envio a domicilio' : 'Retiro en sucursal'}
-                            </span>
-                          </div>
-
-                          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-                            <p className="text-sm font-bold text-slate-800">
-                              Total estimado: {formatearPesos(pedido.total_estimado)}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPedidoExpandidoId((actual) =>
-                                  actual === pedido.id ? null : pedido.id
-                                )
-                              }
-                              className="rounded-lg border border-[#bfd4f3] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F52BA] transition hover:bg-[#eef5ff]"
-                            >
-                              {detalleAbierto ? 'Ocultar detalle' : 'Ver pedido'}
-                            </button>
-                          </div>
-
-                          {detalleAbierto && (
-                            <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                              <div className="grid grid-cols-1 gap-2 text-xs text-slate-700 sm:grid-cols-2">
-                                <p>
-                                  <span className="font-semibold text-slate-900">Cliente:</span>{" "}
-                                  {pedido.cliente_nombre || 'Sin nombre'}
-                                </p>
-                                <p>
-                                  <span className="font-semibold text-slate-900">Telefono:</span>{" "}
-                                  {pedido.cliente_telefono || 'Sin telefono'}
-                                </p>
-                                <p>
-                                  <span className="font-semibold text-slate-900">Entrega:</span>{" "}
-                                  {esEnvio ? 'Envio a domicilio' : 'Retiro en sucursal'}
-                                </p>
-                                <p>
-                                  <span className="font-semibold text-slate-900">Sucursal:</span>{" "}
-                                  {obtenerNombreSucursal(pedido.sucursal_id)}
-                                </p>
-                              </div>
-
-                              <div className="rounded-lg bg-white p-2.5 text-xs text-slate-700">
-                                <span className="font-semibold text-slate-900">Direccion de entrega:</span>{" "}
-                                {esEnvio
-                                  ? pedido.direccion_envio || 'No informada'
-                                  : 'Retira en sucursal'}
-                              </div>
-
-                              <div className="rounded-lg bg-white p-2.5 text-xs text-slate-700">
-                                <span className="font-semibold text-slate-900">Notas:</span>{" "}
-                                {pedido.notas?.trim() ? pedido.notas : 'Sin observaciones'}
-                              </div>
-
-                              <ul className="space-y-1.5 border-t border-slate-200 pt-3 text-sm text-slate-700">
-                                {pedido.items.map((item) => (
-                                  <li key={item.id} className="flex items-center justify-between gap-2">
-                                    <span className="truncate">
-                                      {item.cantidad}x {item.nombre_producto}
-                                    </span>
-                                    <span className="shrink-0 font-semibold">
-                                      {formatearPesos(item.precio_unitario * item.cantidad)}
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </article>
-                      );
-                    })}
+                {fotosLista.size > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-4 sm:px-6">
+                    <p className="text-sm text-slate-600">
+                      <b className="text-[#17243b]">
+                        {fotosLista.size === 1
+                          ? '1 producto trae foto.'
+                          : `${fotosLista.size} productos traen foto.`}
+                      </b>{' '}
+                      {reemplazarFotos
+                        ? 'Se van a cambiar también las fotos que ya estaban cargadas.'
+                        : 'Se cargan en los productos que todavía no tienen.'}
+                    </p>
+                    <OpcionMarcable marcada={reemplazarFotos} onCambiar={setReemplazarFotos}>
+                      Reemplazar las fotos actuales
+                    </OpcionMarcable>
                   </div>
                 )}
-              </>
+                <div className="max-h-[520px] overflow-auto border-t border-slate-200">
+                  <table className="w-full text-left text-[15px]">
+                    <thead className="sticky top-0 z-10 bg-slate-50 text-sm text-slate-600">
+                      <tr>
+                        {fotosLista.size > 0 && (
+                          <th className="py-3 pl-4 font-semibold sm:pl-6">Foto</th>
+                        )}
+                        <th className="hidden px-6 py-3 font-semibold sm:table-cell">Código</th>
+                        <th className="px-4 py-3 font-semibold">Nombre</th>
+                        <th className="px-4 py-3 text-right font-semibold sm:px-6">Precio</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filasPreview.map((f, idx) => (
+                        <tr key={`${f.codigo}-${idx}`}>
+                          {fotosLista.size > 0 && (
+                            <td className="py-2 pl-4 sm:pl-6">
+                              {fotosLista.has(f.codigo) ? (
+                                <img
+                                  src={fotosLista.get(f.codigo)?.vista}
+                                  alt=""
+                                  loading="lazy"
+                                  className="h-12 w-12 max-w-none rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+                                />
+                              ) : (
+                                <span className="text-xs text-slate-500">Sin foto</span>
+                              )}
+                            </td>
+                          )}
+                          <td className="hidden px-6 py-3 text-sm tabular-nums text-slate-500 sm:table-cell">
+                            {f.codigo}
+                          </td>
+                          <td className="px-4 py-3 font-medium text-[#17243b]">
+                            {f.nombre}
+                            <span className="block text-sm font-normal tabular-nums text-slate-500 sm:hidden">
+                              {f.codigo}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums sm:px-6">
+                            {formatearPesos(f.precio)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             )}
-          </section>
-        </div>
-      )}
+
+            <FotosMasivas productos={productos} onSubidas={cargarTodo} />
+          </div>
+        )}
+
+        {tab === 'pedidos' && <PedidosAdmin sucursales={sucursales} />}
+      </div>
     </main>
   );
 }
-
-
-
-
-

@@ -1,3 +1,13 @@
+import { normalizarTexto } from './texto';
+
+export interface FilaImportacion {
+  codigo: string;
+  nombre: string;
+  marca?: string;
+  codigo_barras?: string;
+  precio: number;
+}
+
 /**
  * Convierte un precio de una lista en número. Si Excel ya lo guardó como número
  * se usa tal cual; si es texto, acepta formatos como "$ 1.234,50" y "1234.50".
@@ -37,8 +47,14 @@ interface FragmentoPdf {
   transform: number[];
 }
 
+export interface RenglonPdf {
+  texto: string;
+  /** Altura en la página, medida desde abajo. */
+  y: number;
+}
+
 /** Reconstruye los renglones de una página de PDF según la posición de cada texto. */
-export function agruparRenglonesPdf(fragmentos: FragmentoPdf[]): string[] {
+export function agruparRenglonesPdf(fragmentos: FragmentoPdf[]): RenglonPdf[] {
   const TOLERANCIA_VERTICAL = 3;
   const renglones: { y: number; partes: { x: number; texto: string }[] }[] = [];
 
@@ -54,14 +70,15 @@ export function agruparRenglonesPdf(fragmentos: FragmentoPdf[]): string[] {
 
   return renglones
     .sort((a, b) => b.y - a.y)
-    .map((r) =>
-      r.partes
+    .map((r) => ({
+      y: r.y,
+      texto: r.partes
         .sort((a, b) => a.x - b.x)
         .map((p) => p.texto)
         .join(' ')
         .replace(/\s+/g, ' ')
-        .trim()
-    );
+        .trim(),
+    }));
 }
 
 /** Lee un CSV en UTF-8 o, si no lo es, en la codificación que usa Excel en Windows. */
@@ -71,4 +88,67 @@ export function decodificarCsv(buffer: ArrayBuffer): string {
   } catch {
     return new TextDecoder('windows-1252').decode(buffer);
   }
+}
+
+// Títulos de columna aceptados, en orden de preferencia y ya normalizados.
+const COLUMNAS = {
+  codigo: ['codigo', 'cod', 'sku', 'codigo interno'],
+  nombre: ['nombre', 'producto', 'descripcion', 'articulo'],
+  marca: ['marca', 'laboratorio'],
+  codigoBarras: ['codigo barras', 'codigo de barras', 'ean'],
+  precio: ['precio', 'importe', 'valor', 'precio de venta', 'precio final'],
+};
+
+function buscarColumna(titulos: string[], aceptados: string[]): number {
+  for (const aceptado of aceptados) {
+    const indice = titulos.indexOf(aceptado);
+    if (indice >= 0) return indice;
+  }
+  return -1;
+}
+
+export interface FilaDeHoja {
+  producto: FilaImportacion;
+  /** Posición dentro de la hoja recibida; la primera es 0. */
+  indice: number;
+}
+
+/**
+ * Lee los productos de una hoja. Los títulos pueden llevar mayúsculas o acentos y no
+ * hace falta que estén en la primera fila. Devuelve null si faltan código o precio.
+ */
+export function leerFilasDeHoja(hoja: unknown[][]): FilaDeHoja[] | null {
+  for (let i = 0; i < hoja.length; i++) {
+    const titulos = Array.from(hoja[i], (celda) =>
+      normalizarTexto(String(celda ?? '').replace(/_/g, ' '))
+    );
+    const codigo = buscarColumna(titulos, COLUMNAS.codigo);
+    const precio = buscarColumna(titulos, COLUMNAS.precio);
+    if (codigo < 0 || precio < 0) continue;
+
+    const nombre = buscarColumna(titulos, COLUMNAS.nombre);
+    const marca = buscarColumna(titulos, COLUMNAS.marca);
+    const codigoBarras = buscarColumna(titulos, COLUMNAS.codigoBarras);
+    const productos: FilaDeHoja[] = [];
+
+    for (let indice = i + 1; indice < hoja.length; indice++) {
+      const fila = hoja[indice];
+      const texto = (columna: number) =>
+        columna < 0 ? '' : String(fila[columna] ?? '').trim();
+      const precioNum = parsearPrecio(fila[precio]);
+      if (!texto(codigo) || precioNum === null) continue;
+      productos.push({
+        indice,
+        producto: {
+          codigo: texto(codigo),
+          nombre: texto(nombre) || `Producto ${texto(codigo)}`,
+          marca: texto(marca) || undefined,
+          codigo_barras: texto(codigoBarras) || undefined,
+          precio: precioNum,
+        },
+      });
+    }
+    return productos;
+  }
+  return null;
 }
