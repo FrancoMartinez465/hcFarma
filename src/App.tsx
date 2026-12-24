@@ -11,10 +11,17 @@ import { SucursalesPage } from './pages/SucursalesPage';
 import { LoginPage } from './pages/LoginPage';
 import { MiCuentaPage } from './pages/MiCuentaPage';
 import { AdminPage } from './pages/AdminPage';
+import { leerProductoCompartido, limpiarEnlaceCompartido } from './lib/compartir';
 
 function ContenidoApp() {
   const [ruta, setRuta] = useState<RutaApp>('home');
   const [busqueda, setBusqueda] = useState('');
+  const [productoCompartidoId, setProductoCompartidoId] = useState(leerProductoCompartido);
+
+  const cerrarProductoCompartido = () => {
+    limpiarEnlaceCompartido();
+    setProductoCompartidoId(null);
+  };
 
   const navegar = (destino: RutaApp) => {
     setRuta(destino);
@@ -38,7 +45,14 @@ function ContenidoApp() {
       />
 
       <div className={`flex-1 ${ruta === 'home' ? 'bg-white' : ''}`}>
-        {ruta === 'home' && <HomePage busqueda={busqueda} onBuscar={buscar} />}
+        {ruta === 'home' && (
+          <HomePage
+            busqueda={busqueda}
+            onBuscar={buscar}
+            productoCompartidoId={productoCompartidoId}
+            onCerrarCompartido={cerrarProductoCompartido}
+          />
+        )}
         {ruta === 'sucursales' && <SucursalesPage />}
         {ruta === 'login' && <LoginPage onSuccess={() => navegar('home')} />}
         {ruta === 'cuenta' && <MiCuentaPage />}

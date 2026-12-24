@@ -24,7 +24,7 @@ export function FiltroSucursal({ sucursales, elegidaId, onElegir }: FiltroSucurs
       aria-label="Filtrar por sucursal"
       className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 md:mx-0 md:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      <span className="hidden shrink-0 text-sm font-medium text-slate-600 md:inline">Sucursal:</span>
+      <span className="hidden shrink-0 text-sm font-medium text-slate-600 md:inline">Ver productos de:</span>
       {opciones.map(({ id, nombre }) => {
         const elegida = id === elegidaId;
         return (

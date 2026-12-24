@@ -55,10 +55,16 @@ export function SucursalesPage() {
               <article
                 key={suc.id}
                 className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-sm transition md:p-6 ${
-                  esActiva ? 'border-[#0F52BA] ring-2 ring-[#0F52BA]/15' : 'border-slate-200 hover:border-slate-300'
+                  esActiva ? 'border-[#0F52BA] ring-2 ring-[#0F52BA]' : 'border-slate-200 hover:border-slate-300'
                 }`}
               >
                 <div className="space-y-4">
+                  {esActiva && (
+                    <p className="flex w-fit items-center gap-1.5 rounded-full bg-[#0F52BA] px-3 py-1 text-sm font-bold text-white">
+                      <CheckCircle2 className="h-4 w-4" />
+                      Tu sucursal
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-start">
                     <h2 className="text-lg font-bold text-[#17243b] md:text-xl">{suc.nombre}</h2>
                     <span

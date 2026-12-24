@@ -18,6 +18,11 @@ body {
   line-height: 1.5;
 }
 
+/* Con un diálogo abierto, el fondo no se desplaza */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,

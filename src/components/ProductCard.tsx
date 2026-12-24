@@ -4,6 +4,7 @@ import { MAX_POR_PRODUCTO, getPrecioEfectivo, useCart } from '../context/CartCon
 import { useAuth } from '../context/AuthContext';
 import { formatearPesos } from '../lib/whatsapp';
 import type { ProductoPublico } from '../types/database';
+import { BotonCompartir } from './BotonCompartir';
 import { ProductDetailModal } from './ProductDetailModal';
 
 interface ProductCardProps {
@@ -62,6 +63,7 @@ export function ProductCard({
           aria-label={`Ver detalle de ${producto.nombre}`}
           className="absolute inset-0 z-10 cursor-pointer rounded-lg"
         />
+        <BotonCompartir producto={producto} variante="icono" className="absolute right-0 top-0 z-20" />
         {/* Imagen */}
         <div className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg">
           {producto.imagen_url ? (

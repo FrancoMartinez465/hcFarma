@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileCheck2, Image, MapPin, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { sucursalesConProducto } from '../lib/disponibilidad';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
+import { BotonCompartir } from './BotonCompartir';
 import type { ProductoDetalleRpc, ProductoPublico } from '../types/database';
 
 interface ProductDetailModalProps {
@@ -29,20 +31,28 @@ export function ProductDetailModal({
 
     async function cargarDetalle() {
       try {
-        const { data, error } = await supabase.rpc('get_producto_detalle', {
-          p_id: producto.id,
-        });
+        const [{ data, error }, conProducto] = await Promise.all([
+          supabase.rpc('get_producto_detalle', { p_id: producto.id }),
+          sucursalesConProducto(producto.id),
+        ]);
         if (error) {
           throw new Error(
             mensajeErrorEnEspanol(error, 'No se pudo cargar el detalle del producto.')
           );
         }
 
-        const resultado = data?.[0] ?? null;
+        const resultado = (data?.[0] ?? null) as ProductoDetalleRpc | null;
         if (!resultado) {
           throw new Error('No encontramos el detalle de este producto.');
         }
-        if (mounted) setDetalle(resultado as ProductoDetalleRpc);
+        if (mounted) {
+          setDetalle({
+            ...resultado,
+            sucursales: (resultado.sucursales ?? []).filter((s) =>
+              conProducto.includes(s.sucursal_id)
+            ),
+          });
+        }
       } catch (error) {
         if (mounted) {
           setErrorDetalle(
@@ -246,10 +256,12 @@ export function ProductDetailModal({
               )}
             </div>
 
+            <BotonCompartir producto={producto} variante="boton" className="mt-3" />
+
             <div className="mt-5 space-y-3">
               <section className="rounded-xl border border-slate-100 px-4 py-3">
                 <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">
-                  Sucursales
+                  Disponible en
                 </h3>
                 {errorDetalle && (
                   <div className="rounded-lg border border-red-200 bg-red-50 p-3">

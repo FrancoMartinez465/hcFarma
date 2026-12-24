@@ -5,7 +5,13 @@ import { MAX_POR_PRODUCTO } from '../context/CartContext';
 import { estadoSucursalAhora } from '../lib/horarios';
 import logoHc from '../assets/logo-hc.svg';
 import { FondoMarca } from './FondoMarca';
+import { IconoFacebook, IconoInstagram } from './IconosRedes';
 import type { RutaApp } from './Navbar';
+
+const REDES = [
+  { nombre: 'Instagram', url: 'https://www.instagram.com/hcfarma/', Icono: IconoInstagram },
+  { nombre: 'Facebook', url: 'https://www.facebook.com/hc.farma', Icono: IconoFacebook },
+];
 
 interface FooterProps {
   onNavigate: (ruta: RutaApp) => void;
@@ -109,21 +115,36 @@ export function Footer({ onNavigate }: FooterProps) {
             </>
           )}
 
-          <nav
-            aria-label="Pie de página"
-            className="mt-3 flex flex-wrap gap-x-7 border-t border-white/20 pt-3 md:mt-6 md:pt-4"
-          >
-            {enlaces.map(({ label, ruta }) => (
-              <button
-                key={ruta}
-                type="button"
-                onClick={() => onNavigate(ruta)}
-                className="min-h-11 cursor-pointer hover:underline"
-              >
-                <span className="text-sm font-semibold">{label}</span>
-              </button>
-            ))}
-          </nav>
+          <div className="mt-3 flex flex-col gap-3 border-t border-white/20 pt-3 md:mt-6 md:flex-row md:items-center md:justify-between md:pt-4">
+            <nav aria-label="Pie de página" className="flex flex-wrap gap-x-7">
+              {enlaces.map(({ label, ruta }) => (
+                <button
+                  key={ruta}
+                  type="button"
+                  onClick={() => onNavigate(ruta)}
+                  className="min-h-11 cursor-pointer hover:underline"
+                >
+                  <span className="text-sm font-semibold">{label}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="mr-1 text-sm text-blue-50">Seguinos</p>
+              {REDES.map(({ nombre, url, Icono }) => (
+                <a
+                  key={nombre}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`${nombre} de HC Farma`}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-semibold text-white transition hover:bg-white/25"
+                >
+                  <Icono className="h-4 w-4" />
+                  {nombre}
+                </a>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 

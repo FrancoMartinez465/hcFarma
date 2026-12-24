@@ -15,7 +15,9 @@ import { Beneficios } from '../components/Beneficios';
 import { BuscadorProductos } from '../components/BuscadorProductos';
 import { FiltroSucursal } from '../components/FiltroSucursal';
 import { IconoPerfume } from '../components/IconoPerfume';
+import { SucursalElegida } from '../components/SucursalElegida';
 import { ProductCard } from '../components/ProductCard';
+import { ProductDetailModal } from '../components/ProductDetailModal';
 import { VideosRedes } from '../components/VideosRedes';
 import type { Categoria, ProductoPublico } from '../types/database';
 
@@ -66,9 +68,17 @@ function esProductoEnOferta(p: ProductoPublico): boolean {
 interface HomePageProps {
   busqueda: string;
   onBuscar: (texto: string) => void;
+  /** Producto que hay que abrir porque se entró desde un enlace compartido. */
+  productoCompartidoId: string | null;
+  onCerrarCompartido: () => void;
 }
 
-export function HomePage({ busqueda, onBuscar }: HomePageProps) {
+export function HomePage({
+  busqueda,
+  onBuscar,
+  productoCompartidoId,
+  onCerrarCompartido,
+}: HomePageProps) {
   const { sucursales, sucursalActiva, loading: loadingSucursal, selectSucursal } = useSucursal();
 
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -278,6 +288,10 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
     ),
   ];
 
+  const productoCompartido = productoCompartidoId
+    ? productos.find((p) => p.id === productoCompartidoId)
+    : undefined;
+
   // Al buscar se ocultan el banner y las categorías para mostrar los resultados arriba
   const buscando = busqueda.trim().length > 0;
   const circuloActivo = circulos.find((circulo) => circulo.activa);
@@ -289,6 +303,31 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
 
   return (
     <main className="mx-auto max-w-7xl px-4 pb-10 md:px-6 md:pb-16 md:pt-6">
+      {productoCompartido && (
+        <ProductDetailModal
+          producto={productoCompartido}
+          nombreCategoria={
+            nombreCategoriaPorId.get(productoCompartido.categoria_id ?? '') ?? 'Sin categoría'
+          }
+          nombreSucursal={sucursalActiva?.nombre ?? 'la sucursal'}
+          onClose={onCerrarCompartido}
+        />
+      )}
+      {productoCompartidoId && !loadingCatalogo && !productoCompartido && (
+        <div
+          role="status"
+          className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 md:mb-4 md:mt-0"
+        >
+          <p>El producto que te compartieron ya no está disponible.</p>
+          <button
+            type="button"
+            onClick={onCerrarCompartido}
+            className="min-h-11 shrink-0 cursor-pointer px-1 font-bold underline"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
       <div className="py-3 md:hidden">
         <BuscadorProductos valor={busqueda} onBuscar={onBuscar} />
       </div>
@@ -326,6 +365,8 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
               />
             )}
           </div>
+
+          <SucursalElegida />
 
           {loadingCatalogo || loadingSucursal || (soloSucursal && !disponiblesMap) ? (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
