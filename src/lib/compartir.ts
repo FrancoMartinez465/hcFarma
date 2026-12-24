@@ -15,7 +15,7 @@ export function enlaceProducto(id: string): string {
 const LISTA = new Intl.ListFormat('es', { type: 'conjunction' });
 
 /** `formato` whatsapp usa *negrita* y ~tachado~, que en las otras redes se verían como símbolos. */
-export function mensajeProducto(
+function mensajeProducto(
   producto: ProductoPublico,
   sucursales: string[],
   formato: 'whatsapp' | 'simple' = 'simple'

@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Ellipsis, ShoppingBag, X } from 'lucide-react';
+import { Check, Copy, ShoppingBag, X } from 'lucide-react';
 import { getPrecioEfectivo } from '../context/CartContext';
 import { useSucursal } from '../context/SucursalContext';
-import {
-  enlaceProducto,
-  enlacesParaCompartir,
-  mensajeConEnlace,
-  mensajeProducto,
-} from '../lib/compartir';
+import { enlaceProducto, enlacesParaCompartir, mensajeConEnlace } from '../lib/compartir';
 import { sucursalesConProducto } from '../lib/disponibilidad';
 import { nombreCortoSucursal } from '../lib/sucursales';
 import { formatearPesos } from '../lib/whatsapp';
@@ -36,7 +31,6 @@ export function CompartirProducto({ producto, onClose }: CompartirProductoProps)
     .map(({ nombre, slug }) => nombreCortoSucursal(nombre, slug));
   const enlace = enlaceProducto(producto.id);
   const destinos = enlacesParaCompartir(producto, disponibleEn);
-  const puedeUsarMenuDelCelular = typeof navigator.share === 'function';
 
   useEffect(() => {
     if (!dialogoRef.current?.open) dialogoRef.current?.showModal();
@@ -72,18 +66,6 @@ export function CompartirProducto({ producto, onClose }: CompartirProductoProps)
     // Instagram no recibe texto desde una web: se copia el mensaje entero para pegarlo.
     const texto = destino === 'instagram' ? mensajeConEnlace(producto, disponibleEn) : enlace;
     setAviso((await copiarTexto(texto)) ? destino : 'error');
-  };
-
-  const abrirMenuDelCelular = async () => {
-    try {
-      await navigator.share({
-        title: producto.nombre,
-        text: mensajeProducto(producto, disponibleEn),
-        url: enlace,
-      });
-    } catch {
-      // La persona cerró el menú sin elegir nada.
-    }
   };
 
   return (
@@ -196,16 +178,6 @@ export function CompartirProducto({ producto, onClose }: CompartirProductoProps)
           )}
         </div>
 
-        {puedeUsarMenuDelCelular && (
-          <button
-            type="button"
-            onClick={() => void abrirMenuDelCelular()}
-            className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-bold text-[#0F52BA] transition hover:bg-slate-50"
-          >
-            <Ellipsis className="h-4 w-4" />
-            Más opciones
-          </button>
-        )}
       </div>
     </dialog>
   );
