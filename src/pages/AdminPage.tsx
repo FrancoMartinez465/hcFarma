@@ -13,12 +13,14 @@ import {
   Pencil,
   Search,
   Trash2,
+  Video,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import { Campo, OpcionMarcable, ZonaArchivo } from '../components/admin/Campos';
 import { FotosMasivas } from '../components/admin/FotosMasivas';
 import { PedidosAdmin } from '../components/admin/PedidosAdmin';
+import { VideosAdmin } from '../components/admin/VideosAdmin';
 import { useAuth } from '../context/AuthContext';
 import { useSucursal } from '../context/SucursalContext';
 import { supabase } from '../lib/supabase';
@@ -59,11 +61,12 @@ interface ListaLeida {
   fallaronFotos: boolean;
 }
 
-type TabAdmin = 'productos' | 'promos' | 'importar' | 'pedidos';
+type TabAdmin = 'productos' | 'promos' | 'videos' | 'importar' | 'pedidos';
 
 const TABS: { id: TabAdmin; nombre: string; icono: LucideIcon }[] = [
   { id: 'productos', nombre: 'Productos', icono: Package },
   { id: 'promos', nombre: 'Promociones', icono: ImagePlus },
+  { id: 'videos', nombre: 'Videos', icono: Video },
   { id: 'importar', nombre: 'Importar lista', icono: FileSpreadsheet },
   { id: 'pedidos', nombre: 'Pedidos y usuarios', icono: ClipboardList },
 ];
@@ -826,7 +829,7 @@ export function AdminPage() {
             type="button"
             aria-current={tab === id ? 'page' : undefined}
             onClick={() => cambiarTab(id)}
-            className={`-mb-px flex min-h-12 min-w-0 cursor-pointer items-center gap-1.5 border-b-[3px] px-1 transition sm:gap-2 sm:px-5 ${
+            className={`-mb-px flex min-h-12 min-w-0 cursor-pointer items-center gap-1.5 border-b-[3px] px-1 transition sm:gap-2 sm:px-2 lg:px-5 ${
               tab === id
                 ? 'border-[#0F52BA] text-[#0F52BA]'
                 : 'border-transparent text-slate-600 hover:text-[#0F52BA]'
@@ -1428,6 +1431,8 @@ export function AdminPage() {
             </div>
           </div>
         )}
+
+        {tab === 'videos' && <VideosAdmin onError={setErrorMsg} onAviso={setStatusMsg} />}
 
         {/* IMPORTAR EXCEL / CSV / PDF */}
         {tab === 'importar' && (

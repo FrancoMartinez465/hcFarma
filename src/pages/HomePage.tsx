@@ -16,6 +16,7 @@ import { BuscadorProductos } from '../components/BuscadorProductos';
 import { FiltroSucursal } from '../components/FiltroSucursal';
 import { IconoPerfume } from '../components/IconoPerfume';
 import { ProductCard } from '../components/ProductCard';
+import { VideosRedes } from '../components/VideosRedes';
 import type { Categoria, ProductoPublico } from '../types/database';
 
 interface DisponibilidadMapa {
@@ -297,6 +298,7 @@ export function HomePage({ busqueda, onBuscar }: HomePageProps) {
           <PromoCarousel productosOferta={productosOferta} onVerOfertas={verOfertas} />
           <div className="space-y-7 py-7 md:space-y-12 md:py-10">
             <Beneficios />
+            <VideosRedes />
             <CategoryCircles circulos={circulos} />
           </div>
         </>

@@ -74,7 +74,7 @@ export function mensajeErrorEnEspanol(error: unknown, fallback: string): string 
     return 'No se pudo conectar con el servicio. Revisá tu conexión e intentá nuevamente.';
   }
   if (normalized.includes('bucket not found')) {
-    return 'Falta configurar el almacenamiento de fotos en Supabase.';
+    return 'Falta configurar el almacenamiento de archivos en Supabase.';
   }
   if (
     code === '42501' ||

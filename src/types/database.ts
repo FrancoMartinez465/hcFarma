@@ -105,3 +105,13 @@ export interface PedidoItemResumen {
   cantidad: number;
   precio_unitario: number;
 }
+
+export interface VideoPublicado {
+  id: string;
+  titulo: string;
+  /** Archivo subido a Supabase. Si está vacío, el video viene de `enlace`. */
+  archivo_url: string | null;
+  enlace: string | null;
+  portada_url: string | null;
+  created_at: string;
+}
