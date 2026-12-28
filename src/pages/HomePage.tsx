@@ -7,6 +7,7 @@ import {
   Tag,
   type LucideIcon,
 } from 'lucide-react';
+import { coincideCodigo } from '../lib/codigos';
 import { supabase } from '../lib/supabase';
 import { useSucursal } from '../context/SucursalContext';
 import { PromoCarousel } from '../components/PromoCarousel';
@@ -210,7 +211,8 @@ export function HomePage({
         return (
           p.nombre.toLowerCase().includes(q) ||
           (p.marca ?? '').toLowerCase().includes(q) ||
-          p.codigo.toLowerCase().includes(q)
+          p.codigo.toLowerCase().includes(q) ||
+          coincideCodigo(p, q)
         );
       }
 
@@ -307,7 +309,7 @@ export function HomePage({
         <ProductDetailModal
           producto={productoCompartido}
           nombreCategoria={
-            nombreCategoriaPorId.get(productoCompartido.categoria_id ?? '') ?? 'Sin categoría'
+            nombreCategoriaPorId.get(productoCompartido.categoria_id ?? '') ?? 'Sin rubro'
           }
           nombreSucursal={sucursalActiva?.nombre ?? 'la sucursal'}
           onClose={onCerrarCompartido}
@@ -404,7 +406,7 @@ export function HomePage({
                   disponibleEnSucursal={Boolean(disponiblesMap?.[prod.id])}
                   nombreSucursal={sucursalActiva?.nombre ?? 'la sucursal'}
                   nombreCategoria={
-                    nombreCategoriaPorId.get(prod.categoria_id ?? '') ?? 'Sin categoría'
+                    nombreCategoriaPorId.get(prod.categoria_id ?? '') ?? 'Sin rubro'
                   }
                 />
               ))}

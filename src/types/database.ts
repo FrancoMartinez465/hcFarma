@@ -27,6 +27,7 @@ export interface Categoria {
 export interface ProductoPublico {
   id: string;
   codigo: string;
+  codigo_barras?: string | null;
   nombre: string;
   marca: string | null;
   descripcion: string | null;

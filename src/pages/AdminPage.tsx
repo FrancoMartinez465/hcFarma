@@ -31,6 +31,7 @@ import {
   CLASE_INPUT,
   CLASE_TARJETA,
 } from '../lib/adminEstilos';
+import { coincideCodigo, seleccionarCodigoAlEnter } from '../lib/codigos';
 import { nombreCortoSucursal } from '../lib/sucursales';
 import { normalizarTexto } from '../lib/texto';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
@@ -805,13 +806,14 @@ export function AdminPage() {
   };
 
   const buscadoProducto = normalizarTexto(filtroProductos);
-  const productosVisibles = productos.filter((p) =>
-    normalizarTexto(
-      [p.nombre, p.marca, p.codigo, p.codigo_barras].filter(Boolean).join(' ')
-    ).includes(buscadoProducto)
+  const productosVisibles = productos.filter(
+    (p) =>
+      normalizarTexto(
+        [p.nombre, p.marca, p.codigo, p.codigo_barras].filter(Boolean).join(' ')
+      ).includes(buscadoProducto) || coincideCodigo(p, filtroProductos)
   );
   const nombreCategoria = (id: string | null) =>
-    categorias.find((c) => c.id === id)?.nombre ?? 'Sin categoría';
+    categorias.find((c) => c.id === id)?.nombre ?? 'Sin rubro';
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
@@ -913,13 +915,13 @@ export function AdminPage() {
                     className={CLASE_INPUT}
                   />
                 </Campo>
-                <Campo titulo="Categoría">
+                <Campo titulo="Rubro">
                   <select
                     value={categoriaId}
                     onChange={(e) => setCategoriaId(e.target.value)}
                     className={CLASE_INPUT}
                   >
-                    <option value="">Sin categoría</option>
+                    <option value="">Sin rubro</option>
                     {categorias.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nombre}
@@ -1073,6 +1075,7 @@ export function AdminPage() {
                   aria-label="Buscar productos"
                   value={filtroProductos}
                   onChange={(e) => setFiltroProductos(e.target.value)}
+                  onKeyDown={seleccionarCodigoAlEnter}
                   placeholder="Nombre, marca o código"
                   className={`${CLASE_INPUT} pl-11`}
                 />
@@ -1461,7 +1464,8 @@ export function AdminPage() {
                     <dt className="font-bold text-[#17243b]">Excel o CSV</dt>
                     <dd className="mt-1">
                       Con columnas <b>Código</b>, <b>Nombre</b> y <b>Precio</b>. También podés sumar{' '}
-                      <b>Marca</b> y <b>Código de barras</b>. En un .xlsx, si cada producto tiene su
+                      <b>Marca</b>, <b>Código de barras</b> (o <b>Código EAN</b>) y <b>Rubro</b>.
+                      En un .xlsx, si cada producto tiene su
                       foto en la misma fila, también se carga.
                     </dd>
                   </div>
@@ -1569,6 +1573,11 @@ export function AdminPage() {
                             <span className="block text-sm font-normal tabular-nums text-slate-500 sm:hidden">
                               {f.codigo}
                             </span>
+                            {f.categoria && (
+                              <span className="block text-sm font-normal text-slate-500">
+                                {f.categoria}
+                              </span>
+                            )}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums sm:px-6">
                             {formatearPesos(f.precio)}

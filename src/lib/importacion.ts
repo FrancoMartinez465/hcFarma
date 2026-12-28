@@ -5,6 +5,7 @@ export interface FilaImportacion {
   nombre: string;
   marca?: string;
   codigo_barras?: string;
+  categoria?: string;
   precio: number;
 }
 
@@ -95,7 +96,19 @@ const COLUMNAS = {
   codigo: ['codigo', 'cod', 'sku', 'codigo interno'],
   nombre: ['nombre', 'producto', 'descripcion', 'articulo'],
   marca: ['marca', 'laboratorio'],
-  codigoBarras: ['codigo barras', 'codigo de barras', 'ean'],
+  codigoBarras: [
+    'codigo barras',
+    'codigo de barras',
+    'codigo de barra',
+    'cod barras',
+    'cod de barras',
+    'codigo ean',
+    'cod ean',
+    'ean',
+    'ean13',
+    'ean 13',
+  ],
+  categoria: ['categoria', 'rubro'],
   precio: ['precio', 'importe', 'valor', 'precio de venta', 'precio final'],
 };
 
@@ -129,6 +142,7 @@ export function leerFilasDeHoja(hoja: unknown[][]): FilaDeHoja[] | null {
     const nombre = buscarColumna(titulos, COLUMNAS.nombre);
     const marca = buscarColumna(titulos, COLUMNAS.marca);
     const codigoBarras = buscarColumna(titulos, COLUMNAS.codigoBarras);
+    const categoria = buscarColumna(titulos, COLUMNAS.categoria);
     const productos: FilaDeHoja[] = [];
 
     for (let indice = i + 1; indice < hoja.length; indice++) {
@@ -144,6 +158,7 @@ export function leerFilasDeHoja(hoja: unknown[][]): FilaDeHoja[] | null {
           nombre: texto(nombre) || `Producto ${texto(codigo)}`,
           marca: texto(marca) || undefined,
           codigo_barras: texto(codigoBarras) || undefined,
+          categoria: texto(categoria) || undefined,
           precio: precioNum,
         },
       });

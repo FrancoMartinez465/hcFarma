@@ -1,4 +1,5 @@
 import { Search } from 'lucide-react';
+import { seleccionarCodigoAlEnter } from '../lib/codigos';
 
 interface BuscadorProductosProps {
   valor: string;
@@ -12,6 +13,7 @@ export function BuscadorProductos({ valor, onBuscar }: BuscadorProductosProps) {
         type="search"
         value={valor}
         onChange={(e) => onBuscar(e.target.value)}
+        onKeyDown={seleccionarCodigoAlEnter}
         aria-label="Buscar productos"
         placeholder="¿Qué estás buscando?"
         className="h-12 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-4 pr-12 text-base text-[#17243b] shadow-sm placeholder:text-slate-500 focus:border-[#0F52BA] focus:outline-none"

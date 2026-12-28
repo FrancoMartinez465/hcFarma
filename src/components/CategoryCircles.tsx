@@ -11,8 +11,8 @@ export interface CirculoCategoria {
 /** Accesos circulares a las secciones del catálogo. */
 export function CategoryCircles({ circulos }: { circulos: CirculoCategoria[] }) {
   return (
-    <section aria-label="Navegá por categorías">
-      <h2 className="text-base font-bold text-[#17243b] md:text-xl">Navegá por categorías</h2>
+    <section aria-label="Navegá por rubros">
+      <h2 className="text-base font-bold text-[#17243b] md:text-xl">Navegá por rubros</h2>
       <div className="-mx-4 mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:mt-4 md:gap-2 md:px-1 lg:gap-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {circulos.map(({ id, label, icono: Icono, activa, onSelect }) => (
           <button
