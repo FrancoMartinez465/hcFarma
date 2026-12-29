@@ -7,6 +7,7 @@ export interface ProductoConCodigo {
   codigo: string;
   codigo_barras: string | null;
   nombre: string;
+  precio: number;
 }
 
 /** El mismo código con y sin los ceros de adelante, según el largo de cada formato. */
@@ -45,7 +46,7 @@ export async function buscarPorCodigoBarras(
       ['codigo_barras', 'codigo'].map((columna) =>
         supabase
           .from('productos')
-          .select('id, codigo, codigo_barras, nombre')
+          .select('id, codigo, codigo_barras, nombre, precio')
           .in(columna, variantes)
       )
     );

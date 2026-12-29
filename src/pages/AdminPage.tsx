@@ -11,12 +11,14 @@ import {
   Lock,
   Package,
   Pencil,
+  ScanBarcode,
   Search,
   Trash2,
   Video,
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { ArmarCatalogo } from '../components/admin/ArmarCatalogo';
 import { Campo, OpcionMarcable, ZonaArchivo } from '../components/admin/Campos';
 import { FotosMasivas } from '../components/admin/FotosMasivas';
 import { PedidosAdmin } from '../components/admin/PedidosAdmin';
@@ -63,10 +65,11 @@ interface ListaLeida {
   fallaronFotos: boolean;
 }
 
-type TabAdmin = 'productos' | 'promos' | 'videos' | 'importar' | 'pedidos';
+type TabAdmin = 'productos' | 'armar' | 'promos' | 'videos' | 'importar' | 'pedidos';
 
 const TABS: { id: TabAdmin; nombre: string; icono: LucideIcon }[] = [
   { id: 'productos', nombre: 'Productos', icono: Package },
+  { id: 'armar', nombre: 'Armar catálogo', icono: ScanBarcode },
   { id: 'promos', nombre: 'Promociones', icono: ImagePlus },
   { id: 'videos', nombre: 'Videos', icono: Video },
   { id: 'importar', nombre: 'Importar lista', icono: FileSpreadsheet },
@@ -1452,6 +1455,15 @@ export function AdminPage() {
               </section>
             </div>
           </div>
+        )}
+
+        {tab === 'armar' && (
+          <ArmarCatalogo
+            categorias={categorias}
+            onSubidos={cargarTodo}
+            onError={setErrorMsg}
+            onAviso={setStatusMsg}
+          />
         )}
 
         {tab === 'videos' && <VideosAdmin onError={setErrorMsg} onAviso={setStatusMsg} />}
