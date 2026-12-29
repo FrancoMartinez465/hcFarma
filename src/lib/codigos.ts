@@ -1,5 +1,5 @@
 /** Deja solo los dígitos y saca los ceros de adelante. Vacío si no es un código numérico. */
-function normalizarCodigoNumerico(valor: string): string {
+export function normalizarCodigoNumerico(valor: string): string {
   const texto = valor.replace(/[\s-]/g, '');
   return /^\d+$/.test(texto) ? texto.replace(/^0+/, '') : '';
 }
