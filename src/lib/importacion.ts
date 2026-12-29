@@ -128,7 +128,9 @@ export interface FilaDeHoja {
 
 /**
  * Lee los productos de una hoja. Los títulos pueden llevar mayúsculas o acentos y no
- * hace falta que estén en la primera fila. Devuelve null si faltan código o precio.
+ * hace falta que estén en la primera fila. Alcanza con el código interno o el de barras:
+ * las filas sin código interno quedan con `codigo` vacío, para completarlo después.
+ * Devuelve null si falta el precio o si no hay ninguno de los dos códigos.
  */
 export function leerFilasDeHoja(hoja: unknown[][]): FilaDeHoja[] | null {
   for (let i = 0; i < hoja.length; i++) {
@@ -137,11 +139,11 @@ export function leerFilasDeHoja(hoja: unknown[][]): FilaDeHoja[] | null {
     );
     const codigo = buscarColumna(titulos, COLUMNAS.codigo);
     const precio = buscarColumna(titulos, COLUMNAS.precio);
-    if (codigo < 0 || precio < 0) continue;
+    const codigoBarras = buscarColumna(titulos, COLUMNAS.codigoBarras);
+    if ((codigo < 0 && codigoBarras < 0) || precio < 0) continue;
 
     const nombre = buscarColumna(titulos, COLUMNAS.nombre);
     const marca = buscarColumna(titulos, COLUMNAS.marca);
-    const codigoBarras = buscarColumna(titulos, COLUMNAS.codigoBarras);
     const categoria = buscarColumna(titulos, COLUMNAS.categoria);
     const productos: FilaDeHoja[] = [];
 
@@ -150,12 +152,12 @@ export function leerFilasDeHoja(hoja: unknown[][]): FilaDeHoja[] | null {
       const texto = (columna: number) =>
         columna < 0 ? '' : String(fila[columna] ?? '').trim();
       const precioNum = parsearPrecio(fila[precio]);
-      if (!texto(codigo) || precioNum === null) continue;
+      if ((!texto(codigo) && !texto(codigoBarras)) || precioNum === null) continue;
       productos.push({
         indice,
         producto: {
           codigo: texto(codigo),
-          nombre: texto(nombre) || `Producto ${texto(codigo)}`,
+          nombre: texto(nombre) || (texto(codigo) ? `Producto ${texto(codigo)}` : ''),
           marca: texto(marca) || undefined,
           codigo_barras: texto(codigoBarras) || undefined,
           categoria: texto(categoria) || undefined,

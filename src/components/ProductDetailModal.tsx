@@ -114,6 +114,9 @@ export function ProductDetailModal({
     producto.codigo.trim() && producto.codigo.trim() !== '-'
       ? producto.codigo.trim()
       : 'No informado';
+  // Los productos cargados sin código interno usan el de barras en su lugar.
+  const tituloCodigo =
+    producto.codigo.trim() === producto.codigo_barras?.trim() ? 'Código de barras' : 'Código interno';
   const reintentarCarga = () => {
     setErrorDetalle(null);
     setCargandoDetalle(true);
@@ -221,7 +224,7 @@ export function ProductDetailModal({
               {detalle?.nombre ?? producto.nombre}
             </h2>
             <p className="mt-2 inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-semibold text-slate-600">
-              Código interno: {codigoVisible}
+              {tituloCodigo}: {codigoVisible}
             </p>
 
             <div className="mt-5">

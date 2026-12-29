@@ -32,6 +32,7 @@ import {
   CLASE_TARJETA,
 } from '../lib/adminEstilos';
 import { coincideCodigo, seleccionarCodigoAlEnter } from '../lib/codigos';
+import { buscarPorCodigoBarras, completarCodigosInternos } from '../lib/codigoBarras';
 import { nombreCortoSucursal } from '../lib/sucursales';
 import { normalizarTexto } from '../lib/texto';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
@@ -348,9 +349,21 @@ export function AdminPage() {
         throw new Error('Un producto puede tener como máximo 3 fotos en total.');
       }
 
+      const barras = codigoBarras.trim();
+      if (!codigo.trim() && !barras) {
+        throw new Error('Ingresá el código de barras o el código interno.');
+      }
+      if (!codigo.trim()) {
+        const buscar = await buscarPorCodigoBarras([barras]);
+        const repetido = buscar(barras).find((p) => p.id !== editId);
+        if (repetido) {
+          throw new Error(`Ya existe un producto con ese código de barras: ${repetido.nombre}.`);
+        }
+      }
+
       const payload = {
-        codigo: codigo.trim(),
-        codigo_barras: codigoBarras.trim() || null,
+        codigo: codigo.trim() || barras,
+        codigo_barras: barras || null,
         nombre: nombre.trim(),
         marca: marca.trim() || null,
         descripcion: descripcion.trim() || null,
@@ -678,7 +691,7 @@ export function AdminPage() {
     return { productos: productosLeidos, fotos, fallaronFotos };
   };
 
-  /** Lee un Excel o CSV. Devuelve null si faltan las columnas de código o precio. */
+  /** Lee un Excel o CSV. Devuelve null si faltan las columnas de códigos o precio. */
   const leerPlanilla = async (file: File): Promise<ListaLeida | null> => {
     const nombreLower = file.name.toLowerCase();
     const buffer = await file.arrayBuffer();
@@ -687,8 +700,9 @@ export function AdminPage() {
       ? XLSX.read(decodificarCsv(buffer), { type: 'string', raw: true })
       : XLSX.read(buffer, { type: 'array' });
     const hoja = workbook.Sheets[workbook.SheetNames[0]];
-    const filas = leerFilasDeHoja(XLSX.utils.sheet_to_json<unknown[]>(hoja, { header: 1 }));
-    if (!filas) return null;
+    const leidas = leerFilasDeHoja(XLSX.utils.sheet_to_json<unknown[]>(hoja, { header: 1 }));
+    if (!leidas) return null;
+    const filas = await completarCodigosInternos(leidas);
 
     const fotos = new Map<string, Blob>();
     let fallaronFotos = false;
@@ -724,7 +738,7 @@ export function AdminPage() {
       setFilasPreview(lista?.productos ?? []);
       mostrarFotosDeLista(lista?.fotos ?? new Map());
       if (!lista) {
-        setErrorMsg('No se encontraron las columnas "codigo" y "precio" en la primera hoja.');
+        setErrorMsg('Falta la columna "Precio" o una con el código ("Código de barras" o "Código") en la primera hoja.');
       } else if (lista.productos.length === 0) {
         setErrorMsg(
           esPdf
@@ -951,20 +965,25 @@ export function AdminPage() {
                     className={CLASE_INPUT}
                   />
                 </Campo>
-                <Campo titulo="Código interno *">
+                <Campo titulo={codigo.trim() ? 'Código de barras' : 'Código de barras *'}>
                   <input
                     type="text"
-                    required
-                    value={codigo}
-                    onChange={(e) => setCodigo(e.target.value)}
+                    required={!codigo.trim()}
+                    value={codigoBarras}
+                    onChange={(e) => setCodigoBarras(e.target.value)}
+                    onKeyDown={(e) => {
+                      // El lector manda Enter al terminar: no tiene que guardar el producto.
+                      if (e.key === 'Enter') e.preventDefault();
+                    }}
                     className={CLASE_INPUT}
                   />
                 </Campo>
-                <Campo titulo="Código de barras">
+                <Campo titulo="Código interno">
                   <input
                     type="text"
-                    value={codigoBarras}
-                    onChange={(e) => setCodigoBarras(e.target.value)}
+                    value={codigo}
+                    onChange={(e) => setCodigo(e.target.value)}
+                    placeholder="Opcional"
                     className={CLASE_INPUT}
                   />
                 </Campo>
@@ -1463,8 +1482,8 @@ export function AdminPage() {
                   <div>
                     <dt className="font-bold text-[#17243b]">Excel o CSV</dt>
                     <dd className="mt-1">
-                      Con columnas <b>Código</b>, <b>Nombre</b> y <b>Precio</b>. También podés sumar{' '}
-                      <b>Marca</b>, <b>Código de barras</b> (o <b>Código EAN</b>) y <b>Rubro</b>.
+                      Con columnas <b>Código de barras</b> (o <b>Código</b> interno), <b>Nombre</b> y{' '}
+                      <b>Precio</b>. También podés sumar <b>Marca</b> y <b>Rubro</b>.
                       En un .xlsx, si cada producto tiene su
                       foto en la misma fila, también se carga.
                     </dd>
