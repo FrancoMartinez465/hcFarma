@@ -1264,7 +1264,7 @@ export function AdminPage() {
                         ? 'Cambiar imagen'
                         : 'Subir imagen'
                   }
-                  ayuda="Apaisada: ocupa todo el banner. Vertical: se ve entera al costado del texto."
+                  ayuda="Mejor horizontal, de 1600 × 900 (16:9): es la que más espacio ocupa. Vertical: se ve entera al costado del texto."
                   accept="image/*"
                   disabled={subiendoPromoImagen}
                   onChange={handleSubirImagenPromo}
@@ -1416,12 +1416,12 @@ export function AdminPage() {
             <div className="space-y-6">
               <section className={`p-5 sm:p-6 ${CLASE_TARJETA}`}>
                 <h2 className="text-lg font-extrabold text-[#17243b]">Vista previa</h2>
-                <div className="relative mt-4 aspect-[16/8] overflow-hidden rounded-xl bg-gradient-to-r from-[#0B3F8E] to-[#1f78d1] sm:aspect-[16/7]">
+                <div className="relative mt-4 aspect-[5/2] overflow-hidden rounded-xl bg-gradient-to-r from-[#0B3F8E] to-[#1f78d1]">
                   {imagenVistaPrevia && !errorVistaPreviaPromo ? (
                     <>
                       <FondoPromo
                         imagenUrl={promoFondoUrl || imagenVistaPrevia}
-                        desenfocado={!promoFondoUrl && promoVertical}
+                        desenfocado={!promoFondoUrl}
                       />
                       <img
                         src={imagenVistaPrevia}
@@ -1429,9 +1429,9 @@ export function AdminPage() {
                         onError={() => setErrorVistaPreviaPromo(true)}
                         onLoad={(e) => setPromoVertical(esImagenVertical(e.currentTarget))}
                         className={
-                          promoVertical || promoFondoUrl
-                            ? 'absolute right-6 top-1/2 max-h-[88%] max-w-[40%] -translate-y-1/2 rounded-lg shadow-lg'
-                            : 'absolute inset-0 h-full w-full opacity-0'
+                          promoVertical
+                            ? 'absolute right-[27%] top-1/2 max-h-[92%] max-w-[42%] -translate-y-1/2 translate-x-1/2 rounded-lg shadow-lg'
+                            : 'absolute inset-y-0 right-0 h-full w-[69%] object-contain object-right'
                         }
                       />
                     </>
@@ -1445,8 +1445,12 @@ export function AdminPage() {
                       </span>
                     </div>
                   )}
-                  <div className="relative flex h-full w-[56%] flex-col justify-center p-5 text-white sm:p-7">
-                    <p className="line-clamp-3 text-lg font-extrabold leading-tight sm:text-2xl">
+                  <div
+                    className={`relative flex h-full flex-col justify-center p-3 text-white sm:p-5 ${
+                      imagenVistaPrevia && !promoVertical ? 'w-[31%]' : 'w-[48%]'
+                    }`}
+                  >
+                    <p className="line-clamp-3 text-base font-extrabold leading-tight sm:text-xl">
                       {promoTitulo.trim() || 'Título de la promoción'}
                     </p>
                     {promoSubtitulo.trim() && (
@@ -1455,7 +1459,7 @@ export function AdminPage() {
                   </div>
                 </div>
                 <p className="mt-3 text-sm text-slate-500">
-                  Es una referencia: en el inicio puede variar según el tamaño de la pantalla.
+                  Así se ve en la computadora. En el celular, la imagen horizontal va arriba, a todo el ancho, y el texto abajo.
                 </p>
               </section>
 
