@@ -7,7 +7,7 @@ import {
   Tag,
   type LucideIcon,
 } from 'lucide-react';
-import { coincideCodigo } from '../lib/codigos';
+import { indexarProducto, prepararConsulta, puntajeBusqueda } from '../lib/busqueda';
 import { supabase } from '../lib/supabase';
 import { useSucursal } from '../context/SucursalContext';
 import { PromoCarousel } from '../components/PromoCarousel';
@@ -200,21 +200,32 @@ export function HomePage({
     [categoriasPorSeccion, nombreCategoriaPorId]
   );
 
-  const productosFiltrados = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
+  const indiceBusqueda = useMemo(
+    () =>
+      productos.map((p) =>
+        indexarProducto(p, nombreCategoriaPorId.get(p.categoria_id ?? '') ?? '')
+      ),
+    [productos, nombreCategoriaPorId]
+  );
 
+  // Puntaje de cada producto que coincide con lo buscado; null si no se está buscando.
+  const puntajes = useMemo(() => {
+    if (!busqueda.trim()) return null;
+    const consulta = prepararConsulta(busqueda);
+    const mapa = new Map<string, number>();
+    for (const item of indiceBusqueda) {
+      const puntaje = puntajeBusqueda(item, consulta);
+      if (puntaje > 0) mapa.set(item.producto.id, puntaje);
+    }
+    return mapa;
+  }, [busqueda, indiceBusqueda]);
+
+  const productosFiltrados = useMemo(() => {
     return productos.filter((p) => {
       if (soloSucursal && !disponiblesMap?.[p.id]) return false;
 
       // La búsqueda recorre todo el catálogo, sin importar la sección elegida
-      if (q) {
-        return (
-          p.nombre.toLowerCase().includes(q) ||
-          (p.marca ?? '').toLowerCase().includes(q) ||
-          p.codigo.toLowerCase().includes(q) ||
-          coincideCodigo(p, q)
-        );
-      }
+      if (puntajes) return puntajes.has(p.id);
 
       if (categoriaSeleccionada !== 'todas' && !perteneceASeccion(p, categoriaSeleccionada)) {
         return false;
@@ -226,7 +237,7 @@ export function HomePage({
     });
   }, [
     productos,
-    busqueda,
+    puntajes,
     categoriaSeleccionada,
     soloOfertas,
     soloSucursal,
@@ -234,14 +245,14 @@ export function HomePage({
     perteneceASeccion,
   ]);
 
-  // Ordenar primero los disponibles en la sucursal activa
+  // Ordenar primero los disponibles en la sucursal activa y después los que mejor coinciden
   const productosOrdenados = useMemo(() => {
     return [...productosFiltrados].sort((a, b) => {
       const dispA = disponiblesMap?.[a.id] ? 1 : 0;
       const dispB = disponiblesMap?.[b.id] ? 1 : 0;
-      return dispB - dispA;
+      return dispB - dispA || (puntajes?.get(b.id) ?? 0) - (puntajes?.get(a.id) ?? 0);
     });
-  }, [productosFiltrados, disponiblesMap]);
+  }, [productosFiltrados, disponiblesMap, puntajes]);
 
   const verOfertas = () => {
     elegirCirculo('todas', true);
