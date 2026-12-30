@@ -23,6 +23,7 @@ import { Campo, OpcionMarcable, ZonaArchivo } from '../components/admin/Campos';
 import { FotosMasivas } from '../components/admin/FotosMasivas';
 import { PedidosAdmin } from '../components/admin/PedidosAdmin';
 import { VideosAdmin } from '../components/admin/VideosAdmin';
+import { FondoPromo } from '../components/FondoPromo';
 import { useAuth } from '../context/AuthContext';
 import { useSucursal } from '../context/SucursalContext';
 import { supabase } from '../lib/supabase';
@@ -39,7 +40,7 @@ import { nombreCortoSucursal } from '../lib/sucursales';
 import { normalizarTexto } from '../lib/texto';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
-import { esImagenVertical } from '../lib/imagenes';
+import { achicarFoto, esImagenVertical } from '../lib/imagenes';
 import { leerFotosDeExcel, leerFotosDePdf } from '../lib/fotosLista';
 import { subirFotosDeLista } from '../lib/fotosProductos';
 import {
@@ -142,6 +143,8 @@ export function AdminPage() {
   const [errorVistaPreviaPromo, setErrorVistaPreviaPromo] = useState(false);
   const [promoVertical, setPromoVertical] = useState(false);
   const [subiendoPromoImagen, setSubiendoPromoImagen] = useState(false);
+  const [promoFondoUrl, setPromoFondoUrl] = useState('');
+  const [subiendoPromoFondo, setSubiendoPromoFondo] = useState(false);
   const [promoLinkUrl, setPromoLinkUrl] = useState('');
   const [guardandoPromo, setGuardandoPromo] = useState(false);
   const [promoEditId, setPromoEditId] = useState<string | null>(null);
@@ -193,6 +196,7 @@ export function AdminPage() {
     [fotosLista]
   );
 
+  const imagenVistaPrevia = promoImagenLocal || promoImagenUrl.trim();
   const sucursalesPromoSeleccionadas =
     promoSucursalesSel ?? sucursales.map((sucursal) => sucursal.id);
   const todasSucursalesPromoSeleccionadas =
@@ -496,6 +500,29 @@ export function AdminPage() {
     }
   };
 
+  const handleSubirFondoPromo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setSubiendoPromoFondo(true);
+    try {
+      const foto = await achicarFoto(file, 1920);
+      const url = await subirArchivoStorage(
+        new File([foto], 'fondo.jpg', { type: 'image/jpeg' }),
+        'promociones'
+      );
+      setPromoFondoUrl(url);
+      setStatusMsg('Foto de fondo subida. Guardá la promoción para publicarla.');
+    } catch (err) {
+      setErrorMsg(mensajeErrorEnEspanol(err, 'No se pudo subir la foto de fondo. Probá con un JPG o PNG.'));
+    } finally {
+      setSubiendoPromoFondo(false);
+    }
+  };
+
   const limpiarFormPromo = () => {
     setPromoEditId(null);
     setPromoTitulo('');
@@ -505,6 +532,7 @@ export function AdminPage() {
     setNuevaPromoImagenUrl('');
     setPromoImagenLocal(null);
     setErrorVistaPreviaPromo(false);
+    setPromoFondoUrl('');
     setPromoLinkUrl('');
     setPromoSucursalesSel(null);
   };
@@ -523,6 +551,7 @@ export function AdminPage() {
     setNuevaPromoImagenUrl('');
     setPromoImagenLocal(null);
     setErrorVistaPreviaPromo(false);
+    setPromoFondoUrl(promo.fondo_url ?? '');
     setPromoLinkUrl(promo.link_url ?? '');
     const sucursalesActivas = sucursales.map((sucursal) => sucursal.id);
     const sucursalesDePromo = (promo.sucursal_ids ?? []).filter((id) =>
@@ -582,7 +611,7 @@ export function AdminPage() {
     e.preventDefault();
     setErrorMsg(null);
     setStatusMsg(null);
-    if (subiendoPromoImagen) {
+    if (subiendoPromoImagen || subiendoPromoFondo) {
       setErrorMsg('Esperá a que termine la carga de la imagen.');
       return;
     }
@@ -605,6 +634,10 @@ export function AdminPage() {
         subtitulo: promoSubtitulo.trim() || null,
         imagen_url: promoImagenUrl.trim(),
         imagenes_urls: promoImagenesAdicionales,
+        // Solo se envía si hace falta, para poder guardar aunque falte la columna en la base.
+        ...(promoFondoUrl || promoExistente?.fondo_url
+          ? { fondo_url: promoFondoUrl || null }
+          : {}),
         link_url: promoLinkUrl.trim() || null,
         sucursal_ids: sucursalIds,
         orden: promoExistente?.orden ?? promos.length + 1,
@@ -1256,6 +1289,32 @@ export function AdminPage() {
               </div>
 
               <div className="space-y-3 border-t border-slate-100 pt-5">
+                <p className="text-sm font-semibold text-slate-700">Foto de fondo (opcional)</p>
+                {promoFondoUrl && (
+                  <ul className="flex flex-wrap gap-3">
+                    <FotoProducto
+                      url={promoFondoUrl}
+                      titulo="Fondo"
+                      onQuitar={() => setPromoFondoUrl('')}
+                    />
+                  </ul>
+                )}
+                <ZonaArchivo
+                  titulo={
+                    subiendoPromoFondo
+                      ? 'Subiendo foto…'
+                      : promoFondoUrl
+                        ? 'Cambiar foto de fondo'
+                        : 'Subir foto de fondo'
+                  }
+                  ayuda="Mejor apaisada y sin texto. Si no subís ninguna, el fondo toma los colores de la imagen principal."
+                  accept="image/*"
+                  disabled={subiendoPromoFondo}
+                  onChange={handleSubirFondoPromo}
+                />
+              </div>
+
+              <div className="space-y-3 border-t border-slate-100 pt-5">
                 <p className="text-sm font-semibold text-slate-700">
                   Imágenes adicionales ({promoImagenesAdicionales.length} de 2)
                 </p>
@@ -1341,7 +1400,7 @@ export function AdminPage() {
 
               <button
                 type="submit"
-                disabled={guardandoPromo || subiendoPromoImagen}
+                disabled={guardandoPromo || subiendoPromoImagen || subiendoPromoFondo}
                 className={`${CLASE_BOTON_PRINCIPAL} w-full`}
               >
                 <span className="font-bold">
@@ -1358,18 +1417,24 @@ export function AdminPage() {
               <section className={`p-5 sm:p-6 ${CLASE_TARJETA}`}>
                 <h2 className="text-lg font-extrabold text-[#17243b]">Vista previa</h2>
                 <div className="relative mt-4 aspect-[16/8] overflow-hidden rounded-xl bg-gradient-to-r from-[#0B3F8E] to-[#1f78d1] sm:aspect-[16/7]">
-                  {(promoImagenLocal || promoImagenUrl.trim()) && !errorVistaPreviaPromo ? (
-                    <img
-                      src={promoImagenLocal || promoImagenUrl.trim()}
-                      alt=""
-                      onError={() => setErrorVistaPreviaPromo(true)}
-                      onLoad={(e) => setPromoVertical(esImagenVertical(e.currentTarget))}
-                      className={
-                        promoVertical
-                          ? 'absolute right-6 top-1/2 max-h-[88%] max-w-[40%] -translate-y-1/2 rounded-lg shadow-lg'
-                          : 'absolute inset-0 h-full w-full object-cover'
-                      }
-                    />
+                  {imagenVistaPrevia && !errorVistaPreviaPromo ? (
+                    <>
+                      <FondoPromo
+                        imagenUrl={promoFondoUrl || imagenVistaPrevia}
+                        desenfocado={!promoFondoUrl && promoVertical}
+                      />
+                      <img
+                        src={imagenVistaPrevia}
+                        alt=""
+                        onError={() => setErrorVistaPreviaPromo(true)}
+                        onLoad={(e) => setPromoVertical(esImagenVertical(e.currentTarget))}
+                        className={
+                          promoVertical || promoFondoUrl
+                            ? 'absolute right-6 top-1/2 max-h-[88%] max-w-[40%] -translate-y-1/2 rounded-lg shadow-lg'
+                            : 'absolute inset-0 h-full w-full opacity-0'
+                        }
+                      />
+                    </>
                   ) : (
                     <div className="absolute inset-y-0 right-0 flex w-2/5 flex-col items-center justify-center gap-2 px-3 text-center text-white/75">
                       <ImagePlus className="h-8 w-8" />
@@ -1379,9 +1444,6 @@ export function AdminPage() {
                           : 'Acá va la imagen'}
                       </span>
                     </div>
-                  )}
-                  {!promoVertical && promoImagenUrl && !errorVistaPreviaPromo && (
-                    <div className="absolute inset-0 bg-gradient-to-r from-[#0B3F8E] via-[#0B3F8E]/70 to-transparent" />
                   )}
                   <div className="relative flex h-full w-[56%] flex-col justify-center p-5 text-white sm:p-7">
                     <p className="line-clamp-3 text-lg font-extrabold leading-tight sm:text-2xl">

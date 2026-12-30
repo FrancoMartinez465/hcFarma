@@ -6,6 +6,7 @@ import { formatearPesos } from '../lib/whatsapp';
 import { supabase } from '../lib/supabase';
 import { esImagenVertical } from '../lib/imagenes';
 import { FondoMarca } from './FondoMarca';
+import { FondoPromo } from './FondoPromo';
 import { PromoAmpliada } from './PromoAmpliada';
 import type { ProductoPublico, Promocion } from '../types/database';
 
@@ -19,6 +20,7 @@ interface PromoSlide {
   titulo: string;
   subtitulo: string | null;
   imagenUrl: string | null;
+  fondoUrl: string | null;
   imagenesExtra: string[];
   linkUrl: string | null;
   etiqueta: string;
@@ -28,7 +30,7 @@ interface PromoSlide {
 
 const claseBoton =
   'mt-3 inline-flex min-h-11 w-fit cursor-pointer items-center rounded-lg bg-[#A3D14B] px-4 text-[#14233b] transition hover:bg-[#93c23c] md:mt-6 md:min-h-12 md:px-8';
-const claseTextoBoton = 'text-sm font-bold md:text-base';
+const claseTextoBoton = '[text-shadow:none] text-sm font-bold md:text-base';
 
 export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselProps) {
   const [promos, setPromos] = useState<Promocion[]>([]);
@@ -61,6 +63,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
       titulo: promo.titulo,
       subtitulo: promo.subtitulo,
       imagenUrl: promo.imagen_url,
+      fondoUrl: promo.fondo_url ?? null,
       imagenesExtra: promo.imagenes_urls ?? [],
       linkUrl: promo.link_url,
       etiqueta: 'Promoción',
@@ -77,6 +80,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
         titulo: producto.nombre,
         subtitulo: producto.descripcion,
         imagenUrl: producto.imagen_url,
+        fondoUrl: null,
         imagenesExtra: [],
         linkUrl: null,
         etiqueta: tieneRebaja ? 'Oferta' : 'Promo 2x1',
@@ -116,9 +120,13 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
 
   const indiceActual = indice % slides.length;
   const actual = slides[indiceActual];
-  const orientacionConocida = actual.id in verticales;
-  // Los afiches verticales se ven completos al costado; las fotos apaisadas, de fondo.
-  const esAfiche = !actual.esProducto && Boolean(actual.imagenUrl) && verticales[actual.id];
+  // Los afiches verticales, y los que tienen un fondo propio, se ven completos al costado;
+  // las fotos apaisadas, de fondo.
+  const esAfiche =
+    !actual.esProducto &&
+    Boolean(actual.imagenUrl) &&
+    (Boolean(actual.fondoUrl) || verticales[actual.id]);
+  const fondoClaro = actual.esProducto && Boolean(actual.imagenUrl);
   const tituloLargo = actual.titulo.length > 32;
   const anterior = () => {
     setDireccion('anterior');
@@ -163,13 +171,19 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
             : 'animate-[promo-in-left_420ms_ease-out]'
         }`}
       >
-        {/* Fondo: el mismo afiche desenfocado, para que el banner tome sus colores */}
-        {esAfiche && actual.imagenUrl && (
-          <img
-            src={actual.imagenUrl}
-            alt=""
-            className="absolute inset-y-0 right-0 h-full w-[62%] origin-top-left scale-[2.4] object-cover object-top blur-2xl"
+        {actual.imagenUrl ? (
+          <FondoPromo
+            imagenUrl={actual.fondoUrl ?? actual.imagenUrl}
+            desenfocado={!actual.fondoUrl && (actual.esProducto || verticales[actual.id] !== false)}
+            claro={fondoClaro}
           />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-br from-[#0A2F9E] to-[#1F78CF]"
+          >
+            <FondoMarca className="right-0 top-0 h-full w-56 opacity-70" />
+          </div>
         )}
 
         {actual.imagenUrl && actual.esProducto && (
@@ -194,7 +208,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
             className={
               esAfiche
                 ? 'absolute right-3 top-1/2 z-20 max-h-[15.5rem] max-w-[42%] -translate-y-1/2 cursor-zoom-in rounded-xl shadow-2xl ring-4 ring-white/80 md:right-[23%] md:max-h-[17rem] md:max-w-[34%] md:translate-x-1/2 md:rounded-2xl lg:max-h-[21rem]'
-                : `absolute inset-0 h-full w-full object-cover ${orientacionConocida ? '' : 'opacity-0'}`
+                : 'pointer-events-none absolute inset-0 h-full w-full opacity-0'
             }
           />
         )}
@@ -202,26 +216,24 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
         {!actual.imagenUrl && (
           <div
             aria-hidden="true"
-            className="absolute inset-y-0 right-0 flex w-[46%] items-center justify-center text-[#0F52BA]"
+            className="absolute inset-y-0 right-0 flex w-[46%] items-center justify-center text-white/80"
           >
             <Tag className="h-20 w-20 md:h-32 md:w-32" strokeWidth={1.2} />
           </div>
         )}
 
-        {/* Panel de marca con el corte diagonal verde del cartel de la farmacia */}
         <div
-          aria-hidden="true"
-          className="absolute inset-y-0 left-0 w-[61%] bg-[#8ABA25] [clip-path:polygon(0_0,100%_0,82%_100%,0_100%)] md:w-[57.5%]"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-y-0 left-0 w-[59%] overflow-hidden bg-gradient-to-br from-[#0A2F9E] to-[#1F78CF] [clip-path:polygon(0_0,100%_0,82%_100%,0_100%)] md:w-[56.5%]"
+          className={`relative z-10 flex min-h-[17.5rem] w-[53%] flex-col justify-center pb-10 pl-4 pt-4 md:min-h-[25rem] md:w-[48%] md:pb-14 md:pl-24 md:pt-8 ${
+            fondoClaro
+              ? 'text-[#14233b]'
+              : 'text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.45)]'
+          }`}
         >
-          <FondoMarca className="right-[14%] top-0 hidden h-full w-56 opacity-70 lg:block" />
-        </div>
-
-        <div className="relative z-10 flex min-h-[17.5rem] w-[53%] flex-col justify-center pb-10 pl-4 pt-4 text-white md:min-h-[25rem] md:w-[48%] md:pb-14 md:pl-24 md:pt-8">
-          <span className="mb-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold md:mb-4 md:px-3.5 md:py-1.5 md:text-sm">
+          <span
+            className={`mb-2 inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold md:mb-4 md:px-3.5 md:py-1.5 md:text-sm ${
+              fondoClaro ? 'bg-[#0F52BA] text-white' : 'bg-white/20'
+            }`}
+          >
             <Tag className="h-4 w-4" />
             {actual.etiqueta}
           </span>
@@ -234,7 +246,7 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
           </h2>
           {actual.subtitulo && (
             <p
-              className={`mt-1.5 line-clamp-2 text-sm leading-snug text-blue-50 md:mt-3 md:text-lg md:leading-relaxed ${
+              className={`mt-1.5 line-clamp-2 text-sm leading-snug md:mt-3 md:text-lg md:leading-relaxed ${
                 actual.esProducto ? 'max-md:hidden' : ''
               }`}
             >
@@ -293,8 +305,8 @@ export function PromoCarousel({ productosOferta, onVerOfertas }: PromoCarouselPr
                 aria-label={`Ir a promoción ${idx + 1}`}
                 aria-current={idx === indiceActual ? 'true' : undefined}
                 className={`h-2.5 rounded-full transition-all ${
-                  idx === indiceActual ? 'w-8 bg-white' : 'w-2.5 bg-white/55'
-                }`}
+                  idx === indiceActual ? 'w-8' : 'w-2.5 opacity-55'
+                } ${fondoClaro ? 'bg-[#14233b]' : 'bg-white'}`}
               />
             ))}
           </div>

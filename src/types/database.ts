@@ -71,6 +71,7 @@ export interface Promocion {
   subtitulo: string | null;
   imagen_url: string;
   imagenes_urls: string[] | null;
+  fondo_url?: string | null;
   link_url: string | null;
   sucursal_ids: string[] | null;
   orden: number;
