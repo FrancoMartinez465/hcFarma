@@ -10,6 +10,7 @@ import {
   CLASE_INPUT,
   CLASE_TARJETA,
 } from '../../lib/adminEstilos';
+import { confirmar } from '../../lib/confirmar';
 import { mensajeErrorEnEspanol } from '../../lib/errorMessages';
 import { supabase } from '../../lib/supabase';
 import {
@@ -241,7 +242,11 @@ export function VideosAdmin({ onError, onAviso }: VideosAdminProps) {
   };
 
   const handleEliminar = async (fila: VideoPublicado) => {
-    if (!window.confirm(`¿Seguro que querés eliminar "${fila.titulo}" de la página?`)) return;
+    const confirmado = await confirmar({
+      titulo: `¿Eliminar "${fila.titulo}" de la página?`,
+      accion: 'Eliminar',
+    });
+    if (!confirmado) return;
     onError(null);
     onAviso(null);
     const { error } = await supabase.from('videos').delete().eq('id', fila.id);

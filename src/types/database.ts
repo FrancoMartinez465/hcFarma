@@ -121,8 +121,10 @@ export interface VideoPublicado {
 export interface Resena {
   id: string;
   sucursal_id: string;
-  /** Nombre e inicial del apellido, armado en la base de datos. */
+  /** Nombre y apellido del perfil, copiado por la base de datos. */
   nombre: string;
+  /** Ruta de la foto de perfil en el bucket `avatars`. */
+  avatar: string | null;
   puntuacion: number;
   comentario: string | null;
   /** Nombres de archivo en el bucket `resenas`. */

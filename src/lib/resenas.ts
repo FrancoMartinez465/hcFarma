@@ -5,7 +5,7 @@ export const MAXIMO_COMENTARIO = 600;
 export const MAXIMO_FOTOS = 3;
 const BUCKET = 'resenas';
 const MAXIMO_RESENAS = 1000;
-const COLUMNAS = 'id, sucursal_id, nombre, puntuacion, comentario, fotos, created_at';
+const COLUMNAS = 'id, sucursal_id, nombre, avatar, puntuacion, comentario, fotos, created_at';
 
 export type OrdenResenas = 'recientes' | 'mejores' | 'peores';
 
@@ -30,6 +30,10 @@ export async function cargarMisResenas(userId: string): Promise<string[]> {
   const { data, error } = await supabase.from('resenas').select('id').eq('user_id', userId);
   if (error) throw error;
   return (data as { id: string }[]).map(({ id }) => id);
+}
+
+export function urlAvatarResena(ruta: string): string {
+  return supabase.storage.from('avatars').getPublicUrl(ruta).data.publicUrl;
 }
 
 export function urlFotoResena(archivo: string): string {

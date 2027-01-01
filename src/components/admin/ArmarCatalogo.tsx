@@ -20,6 +20,7 @@ import {
 } from '../../lib/codigoBarras';
 import { normalizarCodigoNumerico } from '../../lib/codigos';
 import { sumarASucursales } from '../../lib/disponibilidad';
+import { confirmar } from '../../lib/confirmar';
 import { mensajeErrorEnEspanol } from '../../lib/errorMessages';
 import { crearExcelDeCatalogo } from '../../lib/exportarCatalogo';
 import { subirFotosDeLista } from '../../lib/fotosProductos';
@@ -253,7 +254,11 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
   };
 
   const handleQuitar = async (producto: ProductoBorrador) => {
-    if (!window.confirm(`¿Quitar "${producto.nombre || producto.codigoBarras}" de la lista?`)) return;
+    const confirmado = await confirmar({
+      titulo: `¿Quitar "${producto.nombre || producto.codigoBarras}" de la lista?`,
+      accion: 'Quitar',
+    });
+    if (!confirmado) return;
     try {
       await quitar([producto.id]);
       if (editando?.id === producto.id) limpiar();

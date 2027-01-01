@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
+import { AvatarResena } from '../components/AvatarResena';
 import { Estrellas } from '../components/Estrellas';
 import { FormularioResena } from '../components/FormularioResena';
 import { PromoAmpliada } from '../components/PromoAmpliada';
@@ -11,6 +12,7 @@ import {
   CLASE_INPUT,
   CLASE_TARJETA,
 } from '../lib/adminEstilos';
+import { confirmar } from '../lib/confirmar';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import {
   cargarMisResenas,
@@ -123,7 +125,16 @@ export function ResenasPage({ onIrALogin }: { onIrALogin: () => void }) {
   };
 
   const handleEliminar = async (resena: Resena) => {
-    if (!window.confirm(`¿Seguro que querés eliminar la reseña de ${resena.nombre}?`)) return;
+    const confirmado = await confirmar({
+      titulo: misIds?.includes(resena.id)
+        ? '¿Eliminar tu reseña?'
+        : `¿Eliminar la reseña de ${resena.nombre}?`,
+      detalle: resena.fotos.length > 0
+        ? 'Se borran el comentario y sus fotos. No se puede deshacer.'
+        : 'No se puede deshacer.',
+      accion: 'Eliminar',
+    });
+    if (!confirmado) return;
     setError(null);
     setAviso(null);
     try {
@@ -280,8 +291,13 @@ export function ResenasPage({ onIrALogin }: { onIrALogin: () => void }) {
                 const esMia = misIds?.includes(resena.id) ?? false;
                 return (
                   <li key={resena.id} className={`p-4 md:p-5 ${CLASE_TARJETA}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
+                    <div className="flex items-start gap-3">
+                      <AvatarResena
+                        key={resena.avatar}
+                        nombre={resena.nombre}
+                        avatar={resena.avatar}
+                      />
+                      <div className="min-w-0 flex-1">
                         <p className="break-words font-bold text-[#17243b]">
                           {resena.nombre}
                           {esMia && (

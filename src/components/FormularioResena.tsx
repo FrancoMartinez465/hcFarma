@@ -191,7 +191,7 @@ export function FormularioResena({
           className={CLASE_INPUT}
         />
         <span className="mt-1 block text-sm text-slate-500">
-          Se publica con tu nombre y la inicial de tu apellido. No incluyas datos de salud.
+          Se publica con tu nombre, tu apellido y tu foto de perfil. No incluyas datos de salud.
         </span>
       </label>
 

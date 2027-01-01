@@ -38,6 +38,7 @@ import { coincideCodigo, seleccionarCodigoAlEnter } from '../lib/codigos';
 import { buscarPorCodigoBarras, completarCodigosInternos } from '../lib/codigoBarras';
 import { nombreCortoSucursal } from '../lib/sucursales';
 import { normalizarTexto } from '../lib/texto';
+import { confirmar } from '../lib/confirmar';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
 import { achicarFoto, esImagenVertical } from '../lib/imagenes';
@@ -433,9 +434,11 @@ export function AdminPage() {
   };
 
   const handleEliminarProducto = async (prod: ProductoAdmin) => {
-    const confirmado = window.confirm(
-      `¿Seguro que querés eliminar "${prod.nombre}"? Esta acción no se puede deshacer.`
-    );
+    const confirmado = await confirmar({
+      titulo: `¿Eliminar "${prod.nombre}"?`,
+      detalle: 'No se puede deshacer.',
+      accion: 'Eliminar',
+    });
     if (!confirmado) return;
 
     setErrorMsg(null);
@@ -663,7 +666,11 @@ export function AdminPage() {
   };
 
   const handleEliminarPromo = async (promo: Promocion) => {
-    if (!window.confirm(`¿Seguro que querés eliminar "${promo.titulo}"?`)) return;
+    const confirmado = await confirmar({
+      titulo: `¿Eliminar "${promo.titulo}"?`,
+      accion: 'Eliminar',
+    });
+    if (!confirmado) return;
     setErrorMsg(null);
     setStatusMsg(null);
     const { error } = await supabase.from('promociones').delete().eq('id', promo.id);
