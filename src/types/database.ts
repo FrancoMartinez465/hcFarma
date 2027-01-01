@@ -117,3 +117,15 @@ export interface VideoPublicado {
   portada_url: string | null;
   created_at: string;
 }
+
+export interface Resena {
+  id: string;
+  sucursal_id: string;
+  /** Nombre e inicial del apellido, armado en la base de datos. */
+  nombre: string;
+  puntuacion: number;
+  comentario: string | null;
+  /** Nombres de archivo en el bucket `resenas`. */
+  fotos: string[];
+  created_at: string;
+}

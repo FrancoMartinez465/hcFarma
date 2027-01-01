@@ -4,6 +4,8 @@ export interface ProductoBorrador {
   nombre: string;
   marca: string;
   rubro: string;
+  /** Sucursales donde está. Falta en las listas guardadas antes de poder elegirlas. */
+  sucursales?: string[];
   /** null mientras falta completarlo. */
   precio: number | null;
   foto: Blob | null;

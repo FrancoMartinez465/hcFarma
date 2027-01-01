@@ -7,7 +7,7 @@ interface PromoAmpliadaProps {
   onCerrar: () => void;
 }
 
-/** Muestra completa la imagen de una promoción, con sus fotos adicionales debajo. */
+/** Muestra completa la imagen de una promoción o reseña, con sus otras fotos debajo. */
 export function PromoAmpliada({ titulo, imagenes, onCerrar }: PromoAmpliadaProps) {
   useEffect(() => {
     const overflowAnterior = document.body.style.overflow;
@@ -34,7 +34,7 @@ export function PromoAmpliada({ titulo, imagenes, onCerrar }: PromoAmpliadaProps
         type="button"
         autoFocus
         onClick={onCerrar}
-        aria-label="Cerrar promoción"
+        aria-label="Cerrar"
         className="fixed right-4 top-4 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white text-[#17243b] shadow-lg transition hover:bg-slate-100"
       >
         <X className="h-5 w-5" />

@@ -24,6 +24,7 @@ export function Footer({ onNavigate }: FooterProps) {
   const enlaces: { label: string; ruta: RutaApp }[] = [
     { label: 'Catálogo', ruta: 'home' },
     { label: 'Sucursales y horarios', ruta: 'sucursales' },
+    { label: 'Reseñas', ruta: 'resenas' },
     user ? { label: 'Mi cuenta', ruta: 'cuenta' } : { label: 'Ingresar', ruta: 'login' },
   ];
 

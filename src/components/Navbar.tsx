@@ -5,6 +5,7 @@ import {
   ShieldCheck,
   User,
   LogOut,
+  Star,
   Store,
   ChevronDown,
   Settings,
@@ -16,7 +17,7 @@ import logoHc from '../assets/logo-hc.svg';
 import { BuscadorProductos } from './BuscadorProductos';
 import { EstadoSucursal } from './EstadoSucursal';
 
-export type RutaApp = 'home' | 'sucursales' | 'login' | 'cuenta' | 'admin';
+export type RutaApp = 'home' | 'sucursales' | 'resenas' | 'login' | 'cuenta' | 'admin';
 
 interface NavbarProps {
   rutaActual: RutaApp;
@@ -142,6 +143,18 @@ export function Navbar({ rutaActual, onNavigate, busqueda, onBuscar }: NavbarPro
               <Store className="h-4 w-4" />
               Sucursales
             </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('resenas')}
+              className={`flex items-center gap-2 rounded-lg px-3 py-2.5 font-semibold transition ${
+                rutaActual === 'resenas'
+                  ? 'bg-[#eaf2ff] text-[#0F52BA]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-[#0F52BA]'
+              }`}
+            >
+              <Star className="h-4 w-4" />
+              Reseñas
+            </button>
           </nav>
 
           {sucursalActiva && (
@@ -266,6 +279,15 @@ export function Navbar({ rutaActual, onNavigate, busqueda, onBuscar }: NavbarPro
           }`}
         >
           Sucursales y horarios
+        </button>
+        <button
+          type="button"
+          onClick={() => onNavigate('resenas')}
+          className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+            rutaActual === 'resenas' ? 'bg-[#eaf2ff] text-[#0F52BA]' : 'text-slate-600'
+          }`}
+        >
+          Reseñas
         </button>
       </nav>
     </header>

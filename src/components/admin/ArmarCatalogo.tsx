@@ -19,14 +19,17 @@ import {
   type ProductoConCodigo,
 } from '../../lib/codigoBarras';
 import { normalizarCodigoNumerico } from '../../lib/codigos';
+import { sumarASucursales } from '../../lib/disponibilidad';
 import { mensajeErrorEnEspanol } from '../../lib/errorMessages';
 import { crearExcelDeCatalogo } from '../../lib/exportarCatalogo';
 import { subirFotosDeLista } from '../../lib/fotosProductos';
 import { achicarFoto } from '../../lib/imagenes';
 import { parsearPrecio } from '../../lib/importacion';
+import { nombreCortoSucursal } from '../../lib/sucursales';
 import { supabase } from '../../lib/supabase';
+import { useSucursal } from '../../context/SucursalContext';
 import type { Categoria } from '../../types/database';
-import { Campo, ZonaArchivo } from './Campos';
+import { Campo, OpcionMarcable, ZonaArchivo } from './Campos';
 
 const claveDe = (codigo: string) => normalizarCodigoNumerico(codigo) || codigo;
 
@@ -65,17 +68,21 @@ interface ArmarCatalogoProps {
 
 /** Carga rápida con el lector: arma una lista para subirla a la página o bajarla en Excel. */
 export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: ArmarCatalogoProps) {
+  const { sucursales } = useSucursal();
   const [lista, setLista] = useState<ProductoBorrador[]>([]);
   const [editando, setEditando] = useState<ProductoBorrador | null>(null);
   const [codigo, setCodigo] = useState('');
   const [nombre, setNombre] = useState('');
   const [marca, setMarca] = useState('');
   const [rubro, setRubro] = useState('');
+  const [sucursalesSel, setSucursalesSel] = useState<string[]>([]);
   const [precio, setPrecio] = useState('');
   const [foto, setFoto] = useState<Blob | null>(null);
   const [existente, setExistente] = useState<ProductoConCodigo | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [progreso, setProgreso] = useState<string | null>(null);
+  // Al terminar de editar se vuelve a las sucursales que estaban elegidas.
+  const sucursalesPrevias = useRef<string[]>([]);
   const inputCodigo = useRef<HTMLInputElement>(null);
   const inputNombre = useRef<HTMLInputElement>(null);
   const inputPrecio = useRef<HTMLInputElement>(null);
@@ -87,6 +94,7 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
   }, [onError]);
 
   const limpiar = () => {
+    if (editando) setSucursalesSel(sucursalesPrevias.current);
     setEditando(null);
     setCodigo('');
     setNombre('');
@@ -97,7 +105,16 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
     inputCodigo.current?.focus();
   };
 
+  /** Las listas viejas no tienen sucursales: los nuevos van a todas y los demás no cambian. */
+  const sucursalesDe = (producto: ProductoBorrador): string[] => {
+    const activas = sucursales.map((s) => s.id);
+    if (!producto.sucursales) return producto.existente ? [] : activas;
+    return activas.filter((id) => producto.sucursales!.includes(id));
+  };
+
   const editar = (producto: ProductoBorrador) => {
+    if (!editando) sucursalesPrevias.current = sucursalesSel;
+    setSucursalesSel(sucursalesDe(producto));
     setEditando(producto);
     setCodigo(producto.codigoBarras);
     setNombre(producto.nombre);
@@ -191,6 +208,10 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
     setGuardando(true);
     try {
       const encontrado = existente ?? (await buscarExistente(barras));
+      if (!encontrado && sucursales.length > 0 && sucursalesSel.length === 0) {
+        onError('Marcá en qué sucursal está el producto.');
+        return;
+      }
       await guardar({
         id: editando?.id ?? crypto.randomUUID(),
         creado: editando?.creado ?? Date.now(),
@@ -198,6 +219,7 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
         nombre: nombre.trim(),
         marca: marca.trim(),
         rubro,
+        sucursales: sucursales.length > 0 ? sucursalesSel : undefined,
         precio: precioNum,
         foto,
         existente: encontrado?.nombre ?? null,
@@ -260,6 +282,10 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
   const handleSubir = async () => {
     onError(null);
     onAviso(null);
+    if (sucursales.length === 0) {
+      onError('No se pudieron cargar las sucursales. Recargá la página e intentá de nuevo.');
+      return;
+    }
     setProgreso('Subiendo productos…');
     try {
       const filas = await completarCodigosInternos(
@@ -277,9 +303,25 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
       );
       const { data, error } = await supabase.rpc('importar_productos_masivo', {
         p_items: filas.map((fila) => fila.producto),
-        p_activar_en_todas_sucursales: true,
+        p_activar_en_todas_sucursales: false,
       });
       if (error) throw error;
+
+      const sucursalesPorCodigo = new Map<string, string[]>();
+      for (const { indice, producto } of filas) {
+        const previas = sucursalesPorCodigo.get(producto.codigo) ?? [];
+        sucursalesPorCodigo.set(producto.codigo, [
+          ...new Set([...previas, ...sucursalesDe(completos[indice])]),
+        ]);
+      }
+      try {
+        await sumarASucursales(sucursalesPorCodigo);
+      } catch {
+        throw new Error(
+          'Los productos se cargaron, pero no se pudieron guardar sus sucursales. Tocá "Subir a la página" para reintentar.'
+        );
+      }
+
       const res = Array.isArray(data) ? data[0] : data;
       const resumen = `Listo: ${res?.creados ?? 0} nuevos y ${res?.actualizados ?? 0} actualizados.`;
 
@@ -366,7 +408,8 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
         </Campo>
         {existente && (
           <p role="status" className="rounded-xl bg-[#eaf2ff] px-3.5 py-2.5 text-sm text-[#0F52BA]">
-            Ya está en la página como <b>{existente.nombre}</b>. Se va a actualizar.
+            Ya está en la página como <b>{existente.nombre}</b>. Se va a actualizar y se
+            suma a las sucursales que marques.
           </p>
         )}
 
@@ -410,6 +453,26 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
             ))}
           </select>
         </Campo>
+
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-semibold text-slate-700">Disponible en</legend>
+          <div className="flex flex-wrap gap-2">
+            {sucursales.map((s) => (
+              <OpcionMarcable
+                key={s.id}
+                marcada={sucursalesSel.includes(s.id)}
+                onCambiar={(marcada) =>
+                  setSucursalesSel((previas) =>
+                    marcada ? [...previas, s.id] : previas.filter((id) => id !== s.id)
+                  )
+                }
+              >
+                {nombreCortoSucursal(s.nombre, s.slug)}
+              </OpcionMarcable>
+            ))}
+          </div>
+          <p className="mt-1.5 text-sm text-slate-500">Quedan marcadas para el próximo producto.</p>
+        </fieldset>
 
         <div>
           <p className="mb-1.5 text-sm font-semibold text-slate-700">Foto</p>
@@ -508,6 +571,12 @@ export function ArmarCatalogo({ categorias, onSubidos, onError, onAviso }: Armar
                       {p.nombre || p.existente || 'Sin nombre'}
                     </p>
                     <p className="text-sm tabular-nums text-slate-500">{p.codigoBarras}</p>
+                    <p className="text-sm text-slate-600">
+                      {sucursales
+                        .filter((s) => sucursalesDe(p).includes(s.id))
+                        .map((s) => nombreCortoSucursal(s.nombre, s.slug))
+                        .join(' · ')}
+                    </p>
                     {p.existente && (
                       <p className="text-sm font-medium text-[#0F52BA]">Actualiza el que ya está</p>
                     )}

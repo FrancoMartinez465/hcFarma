@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileCheck2, Image, MapPin, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, FileCheck2, Image, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { sucursalesConProducto } from '../lib/disponibilidad';
 import { mensajeErrorEnEspanol } from '../lib/errorMessages';
 import { formatearPesos } from '../lib/whatsapp';
+import { AgregarAlCarrito } from './AgregarAlCarrito';
 import { BotonCompartir } from './BotonCompartir';
+import { FotoCentrada } from './FotoCentrada';
 import type { ProductoDetalleRpc, ProductoPublico } from '../types/database';
 
 interface ProductDetailModalProps {
@@ -110,10 +112,12 @@ export function ProductDetailModal({
   const sucursales = detalle?.sucursales ?? [];
   const tieneOferta =
     precioOferta !== null && precioOferta >= 0 && precioOferta < precio;
-  const codigoVisible =
-    producto.codigo.trim() && producto.codigo.trim() !== '-'
-      ? producto.codigo.trim()
-      : 'No informado';
+  const precioFinal = tieneOferta ? precioOferta ?? precio : precio;
+  const porcentajeDescuento = tieneOferta ? Math.round((1 - precioFinal / precio) * 100) : 0;
+  const nombre = detalle?.nombre ?? producto.nombre;
+  const marca = detalle?.marca ?? producto.marca;
+  const disponibleEnSucursal = sucursales.some((s) => s.sucursal_nombre === nombreSucursal);
+  const codigo = producto.codigo.trim() === '-' ? '' : producto.codigo.trim();
   // Los productos cargados sin código interno usan el de barras en su lugar.
   const tituloCodigo =
     producto.codigo.trim() === producto.codigo_barras?.trim() ? 'Código de barras' : 'Código interno';
@@ -144,22 +148,30 @@ export function ProductDetailModal({
           type="button"
           onClick={onClose}
           aria-label="Cerrar detalle"
-          className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-600 shadow-sm transition hover:bg-slate-100 hover:text-slate-900"
+          className="absolute right-4 top-4 z-10 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-600 shadow-sm transition hover:bg-slate-100 hover:text-slate-900"
         >
           <X className="h-5 w-5" />
         </button>
 
-        <div className="grid md:grid-cols-2">
-          <div className="p-4 sm:p-7">
-            <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-2xl bg-white md:border md:border-slate-200">
+        <div className="grid md:min-h-[34rem] md:grid-cols-2">
+          {/* El panel de color ocupa todo el alto y la foto queda en el medio */}
+          <div className="flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#d6e6fd] via-[#eaf2ff] to-[#e6f3cb] px-5 py-6 sm:p-8">
+            <div className="relative aspect-square w-full max-w-[17rem] overflow-hidden rounded-3xl bg-white shadow-[0_18px_45px_rgba(15,82,186,0.16)] sm:max-w-sm md:max-w-none">
               {imagenes.length > 0 ? (
-                <img
-                  src={imagenes[indiceImagen]}
-                  alt={`${detalle?.nombre ?? producto.nombre}${imagenes.length > 1 ? `, foto ${indiceImagen + 1}` : ''}`}
-                  className="h-full w-full object-contain"
+                <FotoCentrada
+                  url={imagenes[indiceImagen]}
+                  alt={`${nombre}${imagenes.length > 1 ? `, foto ${indiceImagen + 1}` : ''}`}
                 />
               ) : (
-                <Image className="h-14 w-14 text-slate-300" />
+                <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
+                  <Image className="h-14 w-14" />
+                  <p className="text-sm font-semibold">Foto próximamente</p>
+                </div>
+              )}
+              {tieneOferta && (
+                <span className="absolute left-4 top-4 rounded-full bg-[#c8232c] px-3 py-1 text-sm font-extrabold text-white">
+                  {porcentajeDescuento > 0 ? `${porcentajeDescuento}% OFF` : 'OFERTA'}
+                </span>
               )}
               {imagenes.length > 1 && (
                 <>
@@ -167,7 +179,7 @@ export function ProductDetailModal({
                     type="button"
                     onClick={() => cambiarImagen(-1)}
                     aria-label="Foto anterior"
-                    className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-md transition hover:bg-white"
+                    className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-md transition hover:bg-white"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </button>
@@ -175,19 +187,16 @@ export function ProductDetailModal({
                     type="button"
                     onClick={() => cambiarImagen(1)}
                     aria-label="Foto siguiente"
-                    className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-md transition hover:bg-white"
+                    className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-md transition hover:bg-white"
                   >
                     <ChevronRight className="h-5 w-5" />
                   </button>
-                  <span className="absolute bottom-3 right-3 rounded-full bg-[#14233b]/80 px-3 py-1 text-xs font-bold text-white">
-                    {indiceImagen + 1} / {imagenes.length}
-                  </span>
                 </>
               )}
             </div>
 
             {imagenes.length > 1 && (
-              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              <div className="flex justify-center gap-2">
                 {imagenes.map((url, indice) => (
                   <button
                     key={url}
@@ -195,118 +204,120 @@ export function ProductDetailModal({
                     onClick={() => setIndiceImagen(indice)}
                     aria-label={`Ver foto ${indice + 1}`}
                     aria-pressed={indiceImagen === indice}
-                    className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition ${
+                    className={`h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 bg-white transition ${
                       indiceImagen === indice
                         ? 'border-[#0F52BA]'
-                        : 'border-transparent hover:border-slate-300'
+                        : 'border-white hover:border-[#9dc0ee]'
                     }`}
                   >
-                    <img src={url} alt="" className="h-full w-full object-cover" />
+                    <img src={url} alt="" className="h-full w-full object-contain p-1" />
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          <div className="px-5 pb-7 sm:px-7 sm:pb-8 md:py-8 md:pl-2 md:pr-8">
-            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#537510]">
+          <div className="flex flex-col justify-center px-5 py-6 sm:p-8">
+            <p className="self-start rounded-full bg-[#eef6dc] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#466309] md:mr-12">
               {detalle?.categoria_nombre ?? nombreCategoria}
             </p>
-            {(detalle?.marca ?? producto.marca) && (
-              <p className="mt-2 text-sm font-bold uppercase tracking-wide text-slate-500">
-                {detalle?.marca ?? producto.marca}
-              </p>
-            )}
             <h2
               id="product-detail-title"
-              className="mt-1 pr-10 text-2xl font-extrabold leading-tight text-[#17243b] sm:text-3xl"
+              className="mt-3 text-2xl font-extrabold leading-tight text-[#17243b] sm:text-3xl"
             >
-              {detalle?.nombre ?? producto.nombre}
+              {nombre}
             </h2>
-            <p className="mt-2 inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-semibold text-slate-600">
-              {tituloCodigo}: {codigoVisible}
-            </p>
+            {marca && <p className="mt-1 text-base font-semibold text-slate-500">{marca}</p>}
 
-            <div className="mt-5">
-              <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">
-                Descripción
-              </h3>
-              <p className="mt-1 whitespace-pre-line text-base leading-relaxed text-slate-600">
-                {descripcion || 'Este producto todavía no tiene una descripción.'}
-              </p>
-            </div>
-            {cargandoDetalle && (
-              <p role="status" className="mt-3 text-sm text-slate-500">
-                Cargando información de sucursales…
-              </p>
-            )}
-
-            <div className="mt-6 rounded-2xl border border-slate-100 bg-slate-50 p-4">
+            <div className="mt-4">
               {tieneOferta && (
-                <p className="text-sm font-semibold text-slate-400 line-through">
+                <p className="text-base font-semibold text-slate-500 line-through">
                   {formatearPesos(precio)}
                 </p>
               )}
-              <p className={`text-3xl font-extrabold text-[#17243b]`}>
-                {formatearPesos(
-                  tieneOferta ? precioOferta ?? precio : precio
-                )}
+              <p
+                className={`text-4xl font-extrabold leading-tight ${
+                  tieneOferta ? 'text-[#c8232c]' : 'text-[#0F52BA]'
+                }`}
+              >
+                {formatearPesos(precioFinal)}
               </p>
-              {tieneOferta && (
-                <span className="mt-1 inline-flex rounded-md bg-[#c8232c] px-2 py-1 text-xs font-bold text-white">
-                  Precio de oferta
-                </span>
-              )}
             </div>
 
-            <BotonCompartir producto={producto} variante="boton" className="mt-3" />
+            {descripcion && (
+              <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-slate-600">
+                {descripcion}
+              </p>
+            )}
 
-            <div className="mt-5 space-y-3">
-              <section className="rounded-xl border border-slate-100 px-4 py-3">
-                <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">
-                  Disponible en
-                </h3>
-                {errorDetalle && (
-                  <div className="rounded-lg border border-red-200 bg-red-50 p-3">
-                    <p role="alert" className="text-sm text-red-700">{errorDetalle}</p>
-                    <button
-                      type="button"
-                      onClick={reintentarCarga}
-                      className="mt-2 text-sm font-bold text-red-800 underline"
-                    >
-                      Intentar nuevamente
-                    </button>
-                  </div>
-                )}
-                {!cargandoDetalle && !errorDetalle && sucursales.length === 0 && (
-                  <p className="text-sm text-slate-500">
-                    No hay disponibilidad registrada en las sucursales.
-                  </p>
-                )}
-                <div className="space-y-3">
+            {requiereReceta && (
+              <div className="mt-4 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+                <FileCheck2 className="h-5 w-5 shrink-0" />
+                Requiere receta o validación farmacéutica
+              </div>
+            )}
+
+            <div className="mt-5 space-y-2.5">
+              {cargandoDetalle ? (
+                <div
+                  role="status"
+                  className="flex min-h-11 animate-pulse items-center justify-center rounded-lg bg-slate-100 text-sm text-slate-600"
+                >
+                  Consultando disponibilidad…
+                </div>
+              ) : errorDetalle ? null : disponibleEnSucursal ? (
+                <AgregarAlCarrito producto={producto} />
+              ) : (
+                <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-center text-sm font-medium text-slate-600">
+                  Sin stock en {nombreSucursal}
+                </p>
+              )}
+              <BotonCompartir producto={producto} variante="boton" />
+            </div>
+
+            {errorDetalle && (
+              <div className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3">
+                <p role="alert" className="text-sm text-red-700">{errorDetalle}</p>
+                <button
+                  type="button"
+                  onClick={reintentarCarga}
+                  className="mt-2 cursor-pointer text-sm font-bold text-red-800 underline"
+                >
+                  Intentar nuevamente
+                </button>
+              </div>
+            )}
+
+            {sucursales.length > 0 && (
+              <section className="mt-6 border-t border-slate-200 pt-5">
+                <h3 className="text-sm font-bold text-[#17243b]">Disponible en</h3>
+                <ul className="mt-2.5 flex flex-wrap gap-2">
                   {sucursales.map((sucursal) => {
                     const seleccionada = sucursal.sucursal_nombre === nombreSucursal;
                     return (
-                      <div
+                      <li
                         key={sucursal.sucursal_id}
-                        className={`flex items-center gap-3 rounded-lg p-3 ${
-                          seleccionada ? 'bg-[#eaf2ff] text-[#0F52BA]' : 'bg-slate-50 text-slate-700'
+                        className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold ${
+                          seleccionada
+                            ? 'border-[#0F52BA] bg-[#eaf2ff] text-[#0F52BA]'
+                            : 'border-slate-200 text-slate-700'
                         }`}
                       >
-                        <MapPin className="h-5 w-5 shrink-0" />
-                        <p className="text-sm font-bold">{sucursal.sucursal_nombre}</p>
-                      </div>
+                        <Check className="h-4 w-4 shrink-0 text-[#5d8310]" />
+                        {sucursal.sucursal_nombre}
+                        {seleccionada && <span className="sr-only"> (tu sucursal)</span>}
+                      </li>
                     );
                   })}
-                </div>
+                </ul>
               </section>
-              {requiereReceta && (
-                <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
-                  <FileCheck2 className="h-5 w-5 shrink-0" />
-                  Requiere receta o validación farmacéutica
-                </div>
-              )}
-            </div>
+            )}
+
+            {codigo && (
+              <p className="mt-5 text-xs text-slate-500">
+                {tituloCodigo}: {codigo}
+              </p>
+            )}
           </div>
         </div>
       </section>

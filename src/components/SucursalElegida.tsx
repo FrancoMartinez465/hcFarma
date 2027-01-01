@@ -2,7 +2,7 @@ import { MapPin } from 'lucide-react';
 import { useSucursal } from '../context/SucursalContext';
 import { nombreCortoSucursal } from '../lib/sucursales';
 
-/** Aviso sobre el catálogo: a qué sucursal va el pedido. */
+/** Aviso sobre el catálogo: de qué sucursal son los productos y a cuál va el pedido. */
 export function SucursalElegida() {
   const { sucursalActiva } = useSucursal();
   if (!sucursalActiva) return null;
@@ -17,12 +17,14 @@ export function SucursalElegida() {
       </span>
       <div className="min-w-0">
         <p className="text-sm text-[#17243b] md:text-base">
-          Tu pedido va a la sucursal{' '}
+          Estás viendo los productos de{' '}
           <strong className="font-extrabold text-[#0F52BA]">
             {nombreCortoSucursal(sucursalActiva.nombre, sucursalActiva.slug)}
           </strong>
         </p>
-        <p className="text-xs text-slate-600 md:text-sm">{sucursalActiva.direccion}</p>
+        <p className="text-xs text-slate-600 md:text-sm">
+          Tu pedido va a esta sucursal: {sucursalActiva.direccion}
+        </p>
       </div>
     </div>
   );

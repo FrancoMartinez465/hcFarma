@@ -8,13 +8,15 @@ import { Footer } from './components/Footer';
 import { CartDrawer } from './components/CartDrawer';
 import { HomePage } from './pages/HomePage';
 import { SucursalesPage } from './pages/SucursalesPage';
+import { ResenasPage } from './pages/ResenasPage';
 import { LoginPage } from './pages/LoginPage';
 import { MiCuentaPage } from './pages/MiCuentaPage';
 import { AdminPage } from './pages/AdminPage';
 import { leerProductoCompartido, limpiarEnlaceCompartido } from './lib/compartir';
+import { entroAResenas } from './lib/resenas';
 
 function ContenidoApp() {
-  const [ruta, setRuta] = useState<RutaApp>('home');
+  const [ruta, setRuta] = useState<RutaApp>(() => (entroAResenas() ? 'resenas' : 'home'));
   const [busqueda, setBusqueda] = useState('');
   const [productoCompartidoId, setProductoCompartidoId] = useState(leerProductoCompartido);
 
@@ -24,6 +26,7 @@ function ContenidoApp() {
   };
 
   const navegar = (destino: RutaApp) => {
+    if (entroAResenas()) limpiarEnlaceCompartido();
     setRuta(destino);
     setBusqueda('');
     window.scrollTo(0, 0);
@@ -51,9 +54,11 @@ function ContenidoApp() {
             onBuscar={buscar}
             productoCompartidoId={productoCompartidoId}
             onCerrarCompartido={cerrarProductoCompartido}
+            onVerResenas={() => navegar('resenas')}
           />
         )}
         {ruta === 'sucursales' && <SucursalesPage />}
+        {ruta === 'resenas' && <ResenasPage onIrALogin={() => navegar('login')} />}
         {ruta === 'login' && <LoginPage onSuccess={() => navegar('home')} />}
         {ruta === 'cuenta' && <MiCuentaPage />}
         {ruta === 'admin' && <AdminPage />}

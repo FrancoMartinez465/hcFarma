@@ -8,14 +8,15 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { indexarProducto, prepararConsulta, puntajeBusqueda } from '../lib/busqueda';
+import { nombreCortoSucursal } from '../lib/sucursales';
 import { supabase } from '../lib/supabase';
 import { useSucursal } from '../context/SucursalContext';
 import { PromoCarousel } from '../components/PromoCarousel';
 import { CategoryCircles, type CirculoCategoria } from '../components/CategoryCircles';
 import { Beneficios } from '../components/Beneficios';
 import { BuscadorProductos } from '../components/BuscadorProductos';
-import { FiltroSucursal } from '../components/FiltroSucursal';
 import { IconoPerfume } from '../components/IconoPerfume';
+import { ResumenResenas } from '../components/ResumenResenas';
 import { SucursalElegida } from '../components/SucursalElegida';
 import { ProductCard } from '../components/ProductCard';
 import { ProductDetailModal } from '../components/ProductDetailModal';
@@ -72,6 +73,7 @@ interface HomePageProps {
   /** Producto que hay que abrir porque se entró desde un enlace compartido. */
   productoCompartidoId: string | null;
   onCerrarCompartido: () => void;
+  onVerResenas: () => void;
 }
 
 export function HomePage({
@@ -79,8 +81,9 @@ export function HomePage({
   onBuscar,
   productoCompartidoId,
   onCerrarCompartido,
+  onVerResenas,
 }: HomePageProps) {
-  const { sucursales, sucursalActiva, loading: loadingSucursal, selectSucursal } = useSucursal();
+  const { sucursalActiva, loading: loadingSucursal } = useSucursal();
 
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [productos, setProductos] = useState<ProductoPublico[]>([]);
@@ -93,7 +96,6 @@ export function HomePage({
   const [categoriaSeleccionada, setCategoriaSeleccionada] =
     useState<SeccionCatalogo>('todas');
   const [soloOfertas, setSoloOfertas] = useState(false);
-  const [soloSucursal, setSoloSucursal] = useState(false);
   const catalogoRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -151,8 +153,8 @@ export function HomePage({
     disponibilidad?.sucursalId === sucursalActiva?.id ? disponibilidad?.mapa : undefined;
 
   const productosOferta = useMemo(
-    () => productos.filter(esProductoEnOferta),
-    [productos]
+    () => productos.filter((p) => disponiblesMap?.[p.id] && esProductoEnOferta(p)),
+    [productos, disponiblesMap]
   );
 
   const categoriasPorSeccion = useMemo(() => {
@@ -222,7 +224,7 @@ export function HomePage({
 
   const productosFiltrados = useMemo(() => {
     return productos.filter((p) => {
-      if (soloSucursal && !disponiblesMap?.[p.id]) return false;
+      if (!disponiblesMap?.[p.id]) return false;
 
       // La búsqueda recorre todo el catálogo, sin importar la sección elegida
       if (puntajes) return puntajes.has(p.id);
@@ -240,19 +242,18 @@ export function HomePage({
     puntajes,
     categoriaSeleccionada,
     soloOfertas,
-    soloSucursal,
     disponiblesMap,
     perteneceASeccion,
   ]);
 
-  // Ordenar primero los disponibles en la sucursal activa y después los que mejor coinciden
-  const productosOrdenados = useMemo(() => {
-    return [...productosFiltrados].sort((a, b) => {
-      const dispA = disponiblesMap?.[a.id] ? 1 : 0;
-      const dispB = disponiblesMap?.[b.id] ? 1 : 0;
-      return dispB - dispA || (puntajes?.get(b.id) ?? 0) - (puntajes?.get(a.id) ?? 0);
-    });
-  }, [productosFiltrados, disponiblesMap, puntajes]);
+  // Al buscar, primero los que mejor coinciden
+  const productosOrdenados = useMemo(
+    () =>
+      [...productosFiltrados].sort(
+        (a, b) => (puntajes?.get(b.id) ?? 0) - (puntajes?.get(a.id) ?? 0)
+      ),
+    [productosFiltrados, puntajes]
+  );
 
   const verOfertas = () => {
     elegirCirculo('todas', true);
@@ -263,12 +264,6 @@ export function HomePage({
   const elegirCirculo = (seccion: SeccionCatalogo, ofertas = false) => {
     setCategoriaSeleccionada(seccion);
     setSoloOfertas(ofertas);
-  };
-
-  // El pedido va a la sucursal activa: filtrar por una también la elige.
-  const elegirSucursal = (sucursalId: string | null) => {
-    setSoloSucursal(sucursalId !== null);
-    if (sucursalId && sucursalId !== sucursalActiva?.id) void selectSucursal(sucursalId);
   };
 
   const circulos: CirculoCategoria[] = [
@@ -300,6 +295,10 @@ export function HomePage({
           ]
     ),
   ];
+
+  const nombreSucursalActiva = sucursalActiva
+    ? nombreCortoSucursal(sucursalActiva.nombre, sucursalActiva.slug)
+    : 'la sucursal';
 
   const productoCompartido = productoCompartidoId
     ? productos.find((p) => p.id === productoCompartidoId)
@@ -350,6 +349,7 @@ export function HomePage({
           <PromoCarousel productosOferta={productosOferta} onVerOfertas={verOfertas} />
           <div className="space-y-7 py-7 md:space-y-12 md:py-10">
             <Beneficios />
+            <ResumenResenas onVer={onVerResenas} />
             <VideosRedes />
             <CategoryCircles circulos={circulos} />
           </div>
@@ -357,31 +357,22 @@ export function HomePage({
       )}
 
       <section ref={catalogoRef} className="scroll-mt-28 space-y-4 md:scroll-mt-40 md:space-y-6">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center justify-between gap-4">
-              <h1 className="text-base font-bold text-[#17243b] md:text-2xl">{tituloCatalogo}</h1>
-              {!buscando && circuloActivo?.id !== 'todas' && (
-                <button
-                  type="button"
-                  onClick={() => elegirCirculo('todas')}
-                  className="min-h-11 shrink-0 cursor-pointer rounded-lg px-1 text-[#0F52BA] hover:underline"
-                >
-                  <span className="text-sm font-semibold md:text-base">Ver todo</span>
-                </button>
-              )}
-            </div>
-            {sucursales.length > 1 && (
-              <FiltroSucursal
-                sucursales={sucursales}
-                elegidaId={soloSucursal ? (sucursalActiva?.id ?? null) : null}
-                onElegir={elegirSucursal}
-              />
+          <div className="flex items-center justify-between gap-4">
+            <h1 className="text-base font-bold text-[#17243b] md:text-2xl">{tituloCatalogo}</h1>
+            {!buscando && circuloActivo?.id !== 'todas' && (
+              <button
+                type="button"
+                onClick={() => elegirCirculo('todas')}
+                className="min-h-11 shrink-0 cursor-pointer rounded-lg px-1 text-[#0F52BA] hover:underline"
+              >
+                <span className="text-sm font-semibold md:text-base">Ver todo</span>
+              </button>
             )}
           </div>
 
           <SucursalElegida />
 
-          {loadingCatalogo || loadingSucursal || (soloSucursal && !disponiblesMap) ? (
+          {loadingCatalogo || loadingSucursal || (sucursalActiva && !disponiblesMap) ? (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
               {Array.from({ length: 8 }).map((_, idx) => (
                 <div
@@ -393,7 +384,9 @@ export function HomePage({
           ) : productosOrdenados.length === 0 ? (
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
               <p className="text-base font-semibold text-slate-700">
-                No encontramos productos con esos filtros.
+                {puntajes && puntajes.size > 0
+                  ? `No está en ${nombreSucursalActiva}. Probá con otra sucursal desde arriba.`
+                  : `No encontramos productos con esos filtros en ${nombreSucursalActiva}.`}
               </p>
               <button
                 type="button"
@@ -401,7 +394,6 @@ export function HomePage({
                   onBuscar('');
                   setCategoriaSeleccionada('todas');
                   setSoloOfertas(false);
-                  setSoloSucursal(false);
                 }}
                 className="min-h-11 cursor-pointer rounded-xl bg-[#0F52BA] px-4 py-2 text-sm font-bold text-white shadow-sm"
               >
